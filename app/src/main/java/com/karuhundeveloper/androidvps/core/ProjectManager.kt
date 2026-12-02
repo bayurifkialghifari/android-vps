@@ -75,10 +75,14 @@ class ProjectManager(
     private val _projects = MutableStateFlow<List<Project>>(emptyList())
     private val _busy = MutableStateFlow<String?>(null)
     private val _log = MutableStateFlow<List<String>>(emptyList())
+    private val _diskUsage = MutableStateFlow<Map<String, Long>>(emptyMap())
 
     val state: StateFlow<List<Project>> = _projects.asStateFlow()
     val busy: StateFlow<String?> = _busy.asStateFlow()
     val log: StateFlow<List<String>> = _log.asStateFlow()
+
+    /** Bytes used by each project directory, keyed by slug. */
+    val diskUsage: StateFlow<Map<String, Long>> = _diskUsage.asStateFlow()
 
     /** Called after the project list or a project's generated files change. */
     var onChanged: ((ProjectChange, String?) -> Unit)? = null
@@ -212,6 +216,7 @@ class ProjectManager(
     fun start(id: String) {
         val project = find(id) ?: return
         if (!rootfs.installed) return
+        rotateLogs(project)
         update(project.copy(enabled = true))
         ensureConfig(project.copy(enabled = true))
         append("Started ${project.name}")
@@ -261,6 +266,29 @@ class ProjectManager(
     fun nextPort(): Int {
         val used = _projects.value.map { it.port }.toSet() + RESERVED_PORTS
         return (8081..8999).firstOrNull { it !in used } ?: 8090
+    }
+
+    /**
+     * Measures project directories with `du` inside Debian. Walking the tree from Android
+     * would follow symlinks and miss the guest's view, so the guest tool is the source of truth.
+     */
+    fun refreshDiskUsage() {
+        if (!rootfs.installed) return
+        scope.launch {
+            val usage = mutableMapOf<String, Long>()
+            runCatching {
+                proot.run(
+                    listOf("/bin/sh", "-c", "du -sk /root/projects/* 2>/dev/null"),
+                ) { line ->
+                    val parts = line.trim().split(Regex("\\s+"), limit = 2)
+                    if (parts.size == 2) {
+                        val kb = parts[0].toLongOrNull()
+                        if (kb != null) usage[parts[1].substringAfterLast('/')] = kb * 1024
+                    }
+                }
+            }
+            _diskUsage.value = usage.toMap()
+        }
     }
 
     /** Rewrites generated config for every project. Safe to call after a rootfs or stack install. */
@@ -486,6 +514,7 @@ class ProjectManager(
     }
 
     fun readLogs(project: Project): List<String> {
+        rotateLogs(project)
         val files = when {
             project.isWorker -> listOf(
                 File(paths.rootfs, "root/.avps/logs/${project.slug}.log"),
@@ -507,6 +536,12 @@ class ProjectManager(
 
     fun pm2Available(version: String): Boolean =
         File(paths.rootfs, "root/.nvm/versions/node/v$version/bin/pm2-runtime").exists()
+
+    private fun rotateLogs(project: Project) {
+        val dir = File(paths.rootfs, "root/.avps/logs")
+        Logs.rotate(File(dir, "${project.slug}.log"))
+        Logs.rotate(File(dir, "${project.slug}.err.log"))
+    }
 
     fun runtimeVersions(runtime: ProjectRuntime): List<String> = when (runtime) {
         ProjectRuntime.PHP -> runtimes.installed(RuntimeKind.PHP)
@@ -724,42 +759,54 @@ class ProjectManager(
         save()
     }
 
-    private fun load() {
-        if (!manifest.exists()) return
-        try {
-            val array = JSONArray(manifest.readText())
-            val list = ArrayList<Project>()
-            for (i in 0 until array.length()) {
-                val o = array.getJSONObject(i)
-                val runtime = ProjectRuntime.entries.firstOrNull { it.key == o.optString("runtime") }
-                    ?: ProjectRuntime.STATIC
-                val mode = ProjectMode.entries.firstOrNull { it.key == o.optString("mode") }
-                    ?: ProjectMode.SITE
-                list += Project(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    slug = o.getString("slug"),
-                    runtime = runtime,
-                    version = o.optString("version"),
-                    path = o.optString("path", "/root/projects/${o.getString("slug")}"),
-                    webRoot = o.optString("webRoot", "."),
-                    command = o.optString("command"),
-                    port = o.optInt("port"),
-                    mode = mode,
-                    enabled = o.optBoolean("enabled", false),
-                    gitUrl = o.optString("gitUrl"),
-                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                )
-            }
-            _projects.value = list
-        } catch (e: Exception) {
-            append("Could not read projects.json: ${e.message}")
+    /**
+     * Exports the project definitions as JSON. Project files are not included; this is a
+     * portable manifest for another install or for version control.
+     */
+    fun manifestJson(): String =
+        if (manifest.exists()) manifest.readText() else buildManifest(_projects.value)
+
+    /**
+     * Replaces the project list with an imported manifest after validating ports and slugs.
+     * Running processes are stopped and generated configs are rewritten. Returns an error
+     * message, or null on success.
+     */
+    fun importManifest(text: String): String? {
+        if (!rootfs.installed) return "Install Debian first."
+        val imported = runCatching { parse(text) }
+            .getOrElse { return "That file is not a valid AndroidVPS manifest." }
+        if (imported.isEmpty()) return "The manifest has no projects."
+        if (imported.any { it.name.isBlank() || it.slug.isBlank() }) {
+            return "The manifest has a project without a name or folder."
         }
+        if (imported.map { it.slug }.distinct().size != imported.size) {
+            return "The manifest has duplicate project folders."
+        }
+        val ports = imported.filter { it.mode != ProjectMode.SUPERVISOR }.map { it.port }
+        if (ports.any { it !in 1024..65535 || it in RESERVED_PORTS }) {
+            return "The manifest has an invalid or reserved port."
+        }
+        if (ports.distinct().size != ports.size) {
+            return "Two projects in the manifest use the same port."
+        }
+
+        for (project in _projects.value) {
+            if (project.enabled && project.hasProcess) onStopService?.invoke(project.serviceId)
+            removeSite(project)
+            removeWorker(project)
+        }
+        _projects.value = imported
+        save()
+        ensureConfigs()
+        _diskUsage.value = emptyMap()
+        append("Imported ${imported.size} project(s) from a manifest")
+        onChanged?.invoke(ProjectChange.REFRESHED, null)
+        return null
     }
 
-    private fun save() {
+    private fun buildManifest(list: List<Project>): String {
         val array = JSONArray()
-        for (p in _projects.value) {
+        for (p in list) {
             array.put(
                 JSONObject().apply {
                     put("id", p.id)
@@ -778,11 +825,53 @@ class ProjectManager(
                 },
             )
         }
+        return array.toString(2)
+    }
+
+    private fun parse(text: String): List<Project> {
+        val array = JSONArray(text)
+        val list = ArrayList<Project>()
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            val runtime = ProjectRuntime.entries.firstOrNull { it.key == o.optString("runtime") }
+                ?: ProjectRuntime.STATIC
+            val mode = ProjectMode.entries.firstOrNull { it.key == o.optString("mode") }
+                ?: ProjectMode.SITE
+            list += Project(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                slug = o.getString("slug"),
+                runtime = runtime,
+                version = o.optString("version"),
+                path = o.optString("path", "/root/projects/${o.getString("slug")}"),
+                webRoot = o.optString("webRoot", "."),
+                command = o.optString("command"),
+                port = o.optInt("port"),
+                mode = mode,
+                enabled = o.optBoolean("enabled", false),
+                gitUrl = o.optString("gitUrl"),
+                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            )
+        }
+        return list
+    }
+
+    private fun load() {
+        if (!manifest.exists()) return
+        try {
+            _projects.value = parse(manifest.readText())
+        } catch (e: Exception) {
+            append("Could not read projects.json: ${e.message}")
+        }
+    }
+
+    private fun save() {
         runCatching {
+            val text = buildManifest(_projects.value)
             val tmp = File(paths.files, "projects.json.tmp")
-            tmp.writeText(array.toString(2))
+            tmp.writeText(text)
             if (!tmp.renameTo(manifest)) {
-                manifest.writeText(array.toString(2))
+                manifest.writeText(text)
                 tmp.delete()
             }
         }.onFailure { append("Could not save projects: ${it.message}") }

@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,6 +65,7 @@ import com.karuhundeveloper.androidvps.core.Updater
 import com.karuhundeveloper.androidvps.ui.Panel
 import com.karuhundeveloper.androidvps.ui.ScreenTitle
 import com.karuhundeveloper.androidvps.ui.SectionHeader
+import com.karuhundeveloper.androidvps.ui.bytes
 import com.karuhundeveloper.androidvps.ui.theme.Accent
 import com.karuhundeveloper.androidvps.ui.theme.AccentInk
 import com.karuhundeveloper.androidvps.ui.theme.Danger
@@ -71,6 +74,7 @@ import com.karuhundeveloper.androidvps.ui.theme.SurfaceRaised
 import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import java.io.File
 
 private const val PHANTOM_COMMAND =
     "adb shell device_config put activity_manager max_phantom_processes 2147483647"
@@ -87,9 +91,108 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
     val sshInstalled = runtimes.any { it.kind == RuntimeKind.SSH }
     val caddyInstalled = runtimes.any { it.kind == RuntimeKind.CADDY }
     var portText by remember(state.sshPort) { mutableStateOf(state.sshPort.toString()) }
+    var manifestMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val exportManifest = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val result = runCatching {
+            context.contentResolver.openOutputStream(uri)?.use {
+                it.write(controller.projects.manifestJson().toByteArray())
+            } ?: error("Could not open the selected file.")
+        }
+        manifestMessage = result.fold(
+            onSuccess = { "Manifest exported." },
+            onFailure = { "Export failed: ${it.message}" },
+        )
+    }
+    val importManifest = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val result = runCatching {
+            val text = context.contentResolver.openInputStream(uri)
+                ?.bufferedReader()
+                ?.use { it.readText() }
+                ?: error("Could not read the selected file.")
+            controller.projects.importManifest(text)
+        }
+        manifestMessage = result.fold(
+            onSuccess = { it ?: "Manifest imported. Check the Projects tab." },
+            onFailure = { "Import failed: ${it.message}" },
+        )
+    }
+
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    var pendingBackup by remember { mutableStateOf<File?>(null) }
+
+    val saveBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gzip"),
+    ) { uri ->
+        val file = pendingBackup
+        pendingBackup = null
+        if (uri == null || file == null) return@rememberLauncherForActivityResult
+        val result = runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            } ?: error("Could not open the selected file.")
+        }
+        backupMessage = result.fold(
+            onSuccess = { "Backup saved." },
+            onFailure = { "Save failed: ${it.message}" },
+        )
+    }
+
+    val pickRestore = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || backupBusy) return@rememberLauncherForActivityResult
+        backupBusy = true
+        backupMessage = "Restoring…"
+        scope.launch {
+            val result = runCatching {
+                val staged = File(context.cacheDir, "avps-restore.tar.gz")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    staged.outputStream().use { input.copyTo(it) }
+                } ?: error("Could not read the selected file.")
+                controller.backups.restore(staged).getOrThrow()
+            }
+            backupBusy = false
+            backupMessage = result.fold(
+                onSuccess = { "Backup restored. Project files were merged into their folders." },
+                onFailure = { "Restore failed: ${it.message}" },
+            )
+        }
+    }
+
+    fun createBackup() {
+        if (backupBusy) return
+        backupBusy = true
+        backupMessage = "Creating backup…"
+        scope.launch {
+            controller.backups.create().fold(
+                onSuccess = { result ->
+                    pendingBackup = result.file
+                    backupMessage = buildString {
+                        append("${result.projects} project(s)")
+                        if (result.databases > 0) append(", ${result.databases} database(s)")
+                        append(", ${bytes(result.bytes)}. Choose where to save it.")
+                    }
+                    backupBusy = false
+                    saveBackup.launch("androidvps-backup.tar.gz")
+                },
+                onFailure = {
+                    backupBusy = false
+                    backupMessage = "Backup failed: ${it.message}"
+                },
+            )
+        }
+    }
 
     val updater = remember { Updater(context) }
-    val scope = rememberCoroutineScope()
     var releases by remember { mutableStateOf(updater.cachedReleases()) }
     var checking by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf<String?>(null) }
@@ -244,6 +347,73 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
             ) {
                 Text("Export logs", color = Accent)
             }
+        }
+
+        SectionHeader("Projects")
+        Panel {
+            Text("Project manifest", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Export the project list — name, runtime, port, command and web root — as JSON, or import it on another install. Project files are not included.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row {
+                TextButton(onClick = { exportManifest.launch("androidvps-projects.json") }) {
+                    Text("Export", color = Accent)
+                }
+                TextButton(
+                    onClick = { importManifest.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                ) {
+                    Text("Import", color = Accent)
+                }
+            }
+            manifestMessage?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            }
+        }
+
+        SectionHeader("Backups")
+        Panel {
+            Text("Project backup", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "One .tar.gz with every project folder, the manifest, and MariaDB dumps. node_modules, vendor and .git are skipped because they can be reinstalled.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row {
+                TextButton(onClick = { createBackup() }, enabled = !backupBusy) {
+                    Text(if (backupBusy) "Working…" else "Create backup", color = Accent)
+                }
+                TextButton(
+                    onClick = { pickRestore.launch(arrayOf("application/gzip", "application/x-gzip", "*/*")) },
+                    enabled = !backupBusy,
+                ) {
+                    Text("Restore", color = Accent)
+                }
+            }
+            if (backupBusy) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Accent,
+                    trackColor = TextSecondary.copy(alpha = 0.15f),
+                )
+            }
+            backupMessage?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Restoring merges files into the project folders and imports the archived manifest. Backups skip node_modules, vendor and .git, so reinstall dependencies if you restore onto a new install.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
         }
 
         SectionHeader("Remote access")

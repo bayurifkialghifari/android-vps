@@ -64,6 +64,13 @@ restart the server so the stable link is recreated.
 - With password auth, set a password with `passwd` first.
 - Check that the phone and client are on the same network.
 
+If the server answers with `Permission denied (publickey)`:
+
+- Confirm the key is on one line and has no Windows `\r`: `sed -i 's/\r$//' /root/.ssh/authorized_keys`.
+- `chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys`.
+- The app runs sshd with `StrictModes=no` because proot reports uid 0 while files keep the
+  Android app uid. Without it, sshd rejects a valid `authorized_keys`.
+
 ## Cloudflare Tunnel is not connecting
 
 - Re-copy the token; a rotated token is rejected.

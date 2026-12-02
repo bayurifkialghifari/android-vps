@@ -77,7 +77,18 @@ Status legend: **Working** · **Beta** · **Planned**
 | Install PostgreSQL | Beta | Not auto-started |
 | Create database/user | Working | Services → Databases |
 | Connection details + copy | Working | Generated password, loopback by default |
-| Backup/restore | Planned | Dump to app storage |
+| Backup/restore | Working | Part of Settings → Backups |
+
+## Operations
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Disk usage per project | Working | `du` inside Debian; total in the Projects header |
+| Log rotation | Working | 2 MB per file, one `.1` kept |
+| Manifest export/import | Working | Settings → Projects, JSON |
+| Project backup | Working | `.tar.gz` with manifest and MariaDB dumps |
+| Restore | Working | Validates paths, merges files, reimports the manifest |
+| Scheduled jobs | Planned | v0.4.1 |
 
 ## Developer experience
 

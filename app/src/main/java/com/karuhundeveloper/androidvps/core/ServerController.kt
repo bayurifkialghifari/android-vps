@@ -89,6 +89,7 @@ class ServerController(private val ctx: Context) {
     val runtimes = RuntimeManager(ctx, paths, proot, rootfs)
     val projects = ProjectManager(ctx, paths, proot, runtimes, rootfs)
     val databases = DatabaseManager(ctx, paths, proot)
+    val backups = BackupManager(paths, proot, projects, rootfs)
     val tunnels = TunnelManager(ctx, paths, secrets)
     val health = HealthMonitor(projects)
     val metrics = MetricsSampler(paths) { serverRootPids() }
@@ -312,6 +313,7 @@ class ServerController(private val ctx: Context) {
         if (!rootfs.installed) return
         rootfs.refresh()
         prepareRuntime()
+        Logs.rotateAll(File(paths.rootfs, "var/log/nginx"))
         projects.ensureConfigs()
         reconcile()
         _state.update { it.copy(running = true, localIp = localIp(), error = null) }
@@ -426,6 +428,12 @@ class ServerController(private val ctx: Context) {
         if (_state.value.running) {
             val target = projectId?.let { projects.find(it) }
             when {
+                // A manifest import replaces every definition and stops running processes
+                // first, so bring the enabled ones back with their new config.
+                change == ProjectChange.REFRESHED ->
+                    projects.state.value
+                        .filter { it.enabled && it.hasProcess }
+                        .forEach { startService(it.serviceId) }
                 // A worker's command lives in its launcher script, which supervisor does
                 // not watch. Restart the program so the new command takes effect.
                 target != null && target.isWorker && target.enabled &&
@@ -610,6 +618,10 @@ class ServerController(private val ctx: Context) {
                     "/usr/sbin/sshd", "-D", "-p", settings.sshPort.toString(),
                     "-o", "UsePAM=no",
                     "-o", "PermitRootLogin=yes",
+                    // proot reports uid 0 but files keep the Android app uid, so sshd's
+                    // ownership check rejects a valid authorized_keys. Keys are still
+                    // protected by the app sandbox and the .ssh permissions.
+                    "-o", "StrictModes=no",
                     "-o", "PasswordAuthentication=${if (settings.sshPasswordAuth) "yes" else "no"}",
                 ),
             )

@@ -116,6 +116,9 @@ mariadb --defaults-extra-file=/root/.avps/mariadb.cnf
 - Host keys are generated during install.
 - Key authentication is enabled by default. Put your public key in
   `/root/.ssh/authorized_keys`.
+- sshd runs with `StrictModes=no` because proot reports uid 0 while files keep the Android
+  app uid; otherwise sshd rejects the key file. The `.ssh` directory is still protected by
+  the app sandbox.
 - Password authentication is opt-in. Set a root password in the terminal with `passwd`.
 
 ```sh

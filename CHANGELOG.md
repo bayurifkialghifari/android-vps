@@ -4,6 +4,28 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-02
+
+### Added
+
+- Disk usage per project, measured with `du` inside Debian, plus a total on the Projects
+  header.
+- Size-based log rotation for worker and nginx logs (2 MB per file, one previous file kept).
+- Project manifest export and import in Settings → Projects.
+- Backup and restore in Settings → Backups: one `.tar.gz` with project folders, the manifest,
+  and MariaDB dumps. `node_modules`, `vendor`, and `.git` are skipped; restore merges files and
+  reimports the manifest.
+
+### Fixed
+
+- SSH key authentication failed with `Permission denied (publickey)` because sshd's
+  `StrictModes` check rejects an `authorized_keys` owned by the Android app uid under proot.
+  sshd now runs with `StrictModes=no`.
+
+### Changed
+
+- App version is now 0.4.0 (versionCode 6).
+
 ## [0.3.1] - 2026-12-02
 
 ### Added

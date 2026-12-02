@@ -117,6 +117,15 @@ The Cloudflare dashboard still decides which public hostname maps to
 - Worker projects read `/root/.avps/logs/<slug>.log` and `.err.log`.
 - Site projects show the nginx error log. Application logs depend on the framework; for
   Laravel use `storage/logs/laravel.log`.
+- Logs rotate by size: once a file passes 2 MB it is renamed to `<name>.log.1` and the
+  previous `.1` is dropped, so each log keeps at most one previous file. Rotation runs when
+  a project starts, when its logs are opened, and for nginx when the server starts.
+
+## Disk usage
+
+Each project card shows how much space its folder uses. The measurement runs `du` inside
+Debian, so it counts the real files and not the host-side symlinks. The Projects header
+shows the total for all defined projects.
 
 ## Health checks
 

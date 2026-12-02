@@ -66,6 +66,7 @@ import com.karuhundeveloper.androidvps.ui.Panel
 import com.karuhundeveloper.androidvps.ui.ScreenTitle
 import com.karuhundeveloper.androidvps.ui.StatusDot
 import com.karuhundeveloper.androidvps.ui.StatusPill
+import com.karuhundeveloper.androidvps.ui.bytes
 import com.karuhundeveloper.androidvps.ui.theme.Accent
 import com.karuhundeveloper.androidvps.ui.theme.Danger
 import com.karuhundeveloper.androidvps.ui.theme.Line
@@ -80,12 +81,17 @@ fun ProjectsScreen(state: ServerState, controller: ServerController) {
     val projects by controller.projects.state.collectAsStateWithLifecycle()
     val busy by controller.projects.busy.collectAsStateWithLifecycle()
     val operationLog by controller.projects.log.collectAsStateWithLifecycle()
+    val diskUsage by controller.projects.diskUsage.collectAsStateWithLifecycle()
     val health by controller.health.state.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Project?>(null) }
     var removeTarget by remember { mutableStateOf<Project?>(null) }
     var expanded by remember { mutableStateOf<String?>(null) }
     var fileLogs by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+
+    LaunchedEffect(projects) {
+        controller.projects.refreshDiskUsage()
+    }
 
     LaunchedEffect(expanded, projects) {
         val id = expanded ?: return@LaunchedEffect
@@ -97,10 +103,15 @@ fun ProjectsScreen(state: ServerState, controller: ServerController) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            val totalDisk = projects.sumOf { diskUsage[it.slug] ?: 0L }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle(
                     "Projects",
-                    "Sites, apps and workers with their own port and runtime.",
+                    if (totalDisk > 0) {
+                        "Sites, apps and workers · ${bytes(totalDisk)} on disk."
+                    } else {
+                        "Sites, apps and workers with their own port and runtime."
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -147,6 +158,7 @@ fun ProjectsScreen(state: ServerState, controller: ServerController) {
                     state = state,
                     controller = controller,
                     health = health[project.id],
+                    diskBytes = diskUsage[project.slug],
                     expanded = expanded == project.id,
                     logs = if (project.hasProcess) {
                         state.services.firstOrNull { it.id == project.serviceId }?.logs.orEmpty()
@@ -238,6 +250,7 @@ private fun ProjectCard(
     state: ServerState,
     controller: ServerController,
     health: ProjectHealth?,
+    diskBytes: Long?,
     expanded: Boolean,
     logs: List<String>,
     onToggleLogs: () -> Unit,
@@ -288,6 +301,14 @@ private fun ProjectCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 "web root: ${project.webRoot}",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+        }
+        if (diskBytes != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${bytes(diskBytes)} on disk",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary,
             )

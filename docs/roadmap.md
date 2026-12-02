@@ -48,11 +48,15 @@
 
 ## v0.4.0 — operations
 
-- Backup and restore for sites and databases.
-- Scheduled jobs (cron-like) inside Debian.
-- Log rotation.
-- Disk usage per project.
-- Import/export of the project manifest.
+- Disk usage per project, measured inside Debian and shown on the Projects screen.
+- Size-based log rotation for worker and nginx logs.
+- Project manifest export/import as JSON.
+- Backup and restore: one archive with project folders, the manifest, and MariaDB dumps.
+- SSH key authentication fixed under proot by disabling sshd's ownership check.
+
+## v0.4.1 — schedules
+
+- Cron-like scheduled commands inside Debian.
 
 ## v0.5.0 — hardening
 

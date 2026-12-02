@@ -177,8 +177,9 @@ target: install once, start services, add projects, and publish them.
 | 0 | Terminal IME fix, metrics, docs, public repo, CI, v0.1.0 | Done |
 | 1 | Runtime manager UI, PHP/Node/Go/Python, Caddy, SSH, databases | Done |
 | 2 | Project manager, PM2, supervisor workers, per-project ports | Done |
-| 3 | Named tunnels, routing UI, health checks, monitoring polish | In progress |
-| 4 | Hardening, backup/restore, logs export, release signing | Planned |
+| 3 | Tunnel routing UI, health checks, monitoring polish | Done |
+| 4 | Disk usage, log rotation, manifest, backup/restore, SSH key fix | Done |
+| 5 | Scheduled jobs, PostgreSQL supervision, signed releases | Planned |
 
 ## Open questions
 

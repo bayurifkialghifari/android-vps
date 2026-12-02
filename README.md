@@ -39,6 +39,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 - **Databases**: create MariaDB databases and users, copy connection URLs, and drop them
   again from Services → Databases.
 - **Health checks**: running projects show an HTTP status code and latency.
+- **Operations**: disk usage per project, size-based log rotation, project manifest
+  export/import, and one-file backups of project folders plus MariaDB dumps.
 - **In-app updates**: check GitHub Releases, download the APK, verify its checksum, and
   open the system installer. Settings also shows the changelog.
 - **Battery/Wi-Fi locks** so the server keeps running with the screen off.
@@ -97,6 +99,7 @@ are required for that.
 | [docs/terminal.md](docs/terminal.md) | PTY, keyboard layout, key row |
 | [docs/runtimes.md](docs/runtimes.md) | PHP, Node, Go, Python, Caddy, databases, SSH |
 | [docs/projects.md](docs/projects.md) | Project model, process modes, generated files |
+| [docs/backup.md](docs/backup.md) | Backups, restore, and manifest export |
 | [docs/tunnel.md](docs/tunnel.md) | Cloudflare Tunnel setup and security |
 | [docs/building.md](docs/building.md) | Build, sign, CI, project layout |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and fixes |
@@ -120,6 +123,7 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 │   ├── RuntimeManager.kt    install and discover runtimes
 │   ├── ProjectManager.kt    project definitions and generated config
 │   ├── DatabaseManager.kt   MariaDB databases, users, and credentials
+│   ├── BackupManager.kt     project + database archives, manifest restore
 │   ├── HealthMonitor.kt     HTTP probes for running projects
 │   ├── Updater.kt           GitHub release check, APK download, changelog
 │   └── ServerController.kt  state, stack install, supervisor
@@ -139,7 +143,8 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 - **Android may kill children.** On Android 12+, raise the phantom process limit:
   `adb shell device_config put activity_manager max_phantom_processes 2147483647`
 - **Battery optimisation** must be disabled for reliable background operation.
-- **The phone is not a production server.** No SLA, no backups, no battery redundancy.
+- **The phone is not a production server.** Backups are manual, and there is no SLA or
+  battery redundancy.
 
 ## Screenshots
 
