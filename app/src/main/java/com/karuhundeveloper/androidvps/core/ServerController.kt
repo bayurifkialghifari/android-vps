@@ -72,9 +72,24 @@ class ServerController(private val ctx: Context) {
     val rootfs = Rootfs(ctx, paths)
     val terminal = TerminalSession(proot, paths)
     val settings = Settings(ctx)
+
+    private val secrets by lazy {
+        val key = MasterKey.Builder(ctx)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            ctx,
+            "avps_secrets",
+            key,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
     val runtimes = RuntimeManager(ctx, paths, proot, rootfs)
     val projects = ProjectManager(ctx, paths, proot, runtimes, rootfs)
     val databases = DatabaseManager(ctx, paths, proot)
+    val tunnels = TunnelManager(ctx, paths, secrets)
     val health = HealthMonitor(projects)
     val metrics = MetricsSampler(paths) { serverRootPids() }
 
@@ -98,19 +113,6 @@ class ServerController(private val ctx: Context) {
     )
     val state: StateFlow<ServerState> = _state.asStateFlow()
 
-    private val secrets by lazy {
-        val key = MasterKey.Builder(ctx)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            ctx,
-            "avps_secrets",
-            key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
-
     init {
         runtimes.onDefaultChanged = { kind ->
             if (kind == RuntimeKind.PHP && _state.value.running) {
@@ -124,6 +126,9 @@ class ServerController(private val ctx: Context) {
         runtimes.onChanged = {
             reconcile()
             scope.launch { databases.refresh() }
+        }
+        tunnels.onApplied = {
+            if (_state.value.running) startService("tunnel")
         }
         metrics.start(scope)
         health.start(scope) { _state.value.running }
@@ -379,6 +384,14 @@ class ServerController(private val ctx: Context) {
         appendLine()
         appendLine("== project operations ==")
         projects.log.value.forEach(::appendLine)
+        appendLine()
+        appendLine("== tunnel routes ==")
+        val tunnelState = tunnels.state.value
+        appendLine(
+            "api=${tunnelState.apiTokenSet} account=${tunnelState.accountName} " +
+                "tunnel=${tunnelState.tunnelName} routes=${tunnelState.routes.size}",
+        )
+        tunnelState.log.forEach(::appendLine)
         for (service in _state.value.services) {
             appendLine()
             appendLine("== ${service.id} ==")

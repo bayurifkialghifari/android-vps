@@ -34,7 +34,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 - **System monitoring**: CPU, RAM, swap, storage, network rates and totals, uptime, process
   count, and a 60-second CPU sparkline.
 - **SSH server** with a configurable port, key auth by default, optional password auth.
-- **Cloudflare Tunnel** in token mode. Paste the token; routes stay in the dashboard.
+- **Cloudflare Tunnel** with two parts: a connector token that runs the tunnel, and an
+  optional scoped API token that lets you edit hostname → port routes and DNS from the app.
 - **Databases**: create MariaDB databases and users, copy connection URLs, and drop them
   again from Services → Databases.
 - **Health checks**: running projects show an HTTP status code and latency.
@@ -47,7 +48,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 - Android 10+ (API 29), arm64 device.
 - About 1.5 GB free storage for Debian plus the stack.
 - Sideload only. An app that downloads and executes binaries cannot ship on Google Play.
-- For Cloudflare: an existing tunnel and a public hostname pointing to `http://localhost:8080`.
+- For Cloudflare: an existing tunnel, its connector token, and optionally an API token to
+  manage routes from the app.
 
 ## Install
 
@@ -63,8 +65,8 @@ and sideload it, or build it yourself.
    databases.
 5. **Create a project** — Projects → New. Pick a runtime and port; the app writes the
    starter files and generated server config.
-6. **Tunnel** — paste the token from Cloudflare Zero Trust and add a public hostname
-   pointing to `http://localhost:8080` or a project port.
+6. **Tunnel** — paste the connector token, then add an API token and hostname → port routes
+   if you want to manage them from the app.
 
 ## Build
 

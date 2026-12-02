@@ -39,10 +39,12 @@
 
 ## v0.3.0 — routing
 
-- Named Cloudflare Tunnel with local ingress.
-- Hostname → port routing UI.
-- Tunnel route validation and a test button.
-- Multiple public hostnames per project.
+- Connect a scoped Cloudflare API token from the app, stored in EncryptedSharedPreferences.
+- Read existing token-mode tunnels and their ingress rules from Cloudflare.
+- Hostname → local port routing UI with validation and per-route test.
+- Apply rewrites the remote tunnel ingress; DNS CNAMEs are created or updated automatically.
+- Multiple public hostnames per project; removed routes also remove their DNS record.
+- Database and admin ports are blocked from routing.
 
 ## v0.4.0 — operations
 

@@ -117,8 +117,11 @@ target: install once, start services, add projects, and publish them.
 
 - Token mode: paste a Cloudflare Tunnel token, run `cloudflared`, and surface connection
   state and logs.
-- Named tunnel mode (planned): local ingress configuration and credentials file.
-- Warn that hostnames are configured in the Cloudflare dashboard for token mode.
+- Route management: connect a scoped Cloudflare API token, select the tunnel, and edit
+  hostname → local port routes. Applying writes the tunnel ingress and syncs DNS CNAMEs.
+- Route validation rejects malformed hostnames and database/admin ports.
+- Per-route test checks the local origin and the public HTTPS hostname.
+- Multiple hostnames may point at the same project port.
 
 ### F9 — Monitoring
 

@@ -35,7 +35,8 @@ Status legend: **Working** · **Beta** · **Planned**
 | Supervisor | Working | For queue workers and long-lived commands |
 | SSH server | Working | Configurable port, key auth default |
 | SSH password auth | Working | Opt-in, set the password with `passwd` |
-| Cloudflare Tunnel token mode | Working | Hostnames configured in the dashboard |
+| Cloudflare Tunnel token mode | Working | Connector token runs the tunnel |
+| Route management from the app | Working | API token, ingress + DNS |
 
 ## Projects
 
@@ -60,8 +61,9 @@ Status legend: **Working** · **Beta** · **Planned**
 | --- | --- | --- |
 | Token mode | Working | `cloudflared tunnel run --token` |
 | Connection state parsing | Working | Registered / terminated / failed |
-| Named tunnel with credentials | Planned | Local ingress config |
-| Routing UI | Planned | Hostname → local port |
+| Route management | Working | API token; ingress and DNS from the app |
+| Routing UI | Working | Hostname → local port, multiple per project |
+| Route test | Working | Local HTTP probe plus public HTTPS probe |
 | Health checks | Working | HTTP probe every 12 s; shown on project cards |
 
 ## Databases

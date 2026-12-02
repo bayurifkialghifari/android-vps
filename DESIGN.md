@@ -226,11 +226,17 @@ once per second; 60 samples feed the sparkline.
 ## Tunnel
 
 Token mode runs the bundled cloudflared with the token from encrypted storage. The app
-parses its output for "Registered tunnel connection" and connection errors. Hostnames are
-configured in the Cloudflare dashboard and point at `http://localhost:<port>`.
+parses its output for "Registered tunnel connection" and connection errors. Cloudflare owns
+the tunnel configuration, so the app reads and writes it through the Cloudflare API.
 
-A named-tunnel mode is planned: credentials JSON, local `config.yml` ingress rules, and a
-UI for hostname → local port.
+`TunnelManager` stores a scoped API token in EncryptedSharedPreferences. On connect it
+verifies the token, lists accounts and tunnels, and reads the selected tunnel's ingress.
+Routes whose service is `http://localhost:<port>` or `http://127.0.0.1:<port>` become
+editable rows; any other rule is preserved and written back unchanged. Applying replaces
+the ingress array (editable routes first, preserved rules, then `http_status:404`) and
+upserts a proxied CNAME `<tunnel-id>.cfargotunnel.com` for each hostname. Removed routes
+delete their DNS record on the next apply. Cloudflare pushes the new config to the
+connected connector, so no restart is needed.
 
 ## Updates
 

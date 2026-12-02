@@ -6,6 +6,26 @@ All notable changes to AndroidVPS are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- Cloudflare route management from the app: connect a scoped API token, pick the tunnel,
+  and edit hostname → local port routes without opening the dashboard.
+- Tunnel ingress is read from Cloudflare and written back on **Apply routes**, so existing
+  dashboard routes appear in the app and are preserved.
+- DNS CNAME records are created, updated, and removed automatically for each route.
+- Per-route **Test** probes the local port and the public HTTPS hostname.
+- Multiple hostnames can point at the same project port.
+- The API token is stored in EncryptedSharedPreferences and is never written to logs.
+
+### Changed
+
+- The Tunnel screen now has a connector-token panel and a separate route-management panel.
+- Removed routes delete their Cloudflare DNS record on the next apply.
+- Database and admin ports (`2019`, `3306`, `5432`) are rejected by route validation.
+- App version is now 0.3.0 (versionCode 4).
+
 ## [0.2.1] - 2026-12-02
 
 ### Added
