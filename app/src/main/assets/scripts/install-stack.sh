@@ -21,7 +21,7 @@ apt-get update
 
 echo "== core packages"
 apt-get install -y --no-install-recommends \
-  nginx php-fpm php-cli php-sqlite3 php-mysql sqlite3 \
+  nginx php-fpm php-cli php-sqlite3 php-mysql php-pgsql sqlite3 \
   sudo curl wget ca-certificates procps nano less unzip zip git xz-utils cron
 
 PHP_VER="$(ls /etc/php | sort -V | tail -n1)"

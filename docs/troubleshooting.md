@@ -109,6 +109,26 @@ mariadb --defaults-extra-file=/root/.avps/mariadb.cnf
 If that file is missing, remove and reinstall MariaDB from Runtimes. The data directory is
 kept.
 
+## PostgreSQL will not start
+
+- PostgreSQL cannot run as root; the service starts it through Debian's `setpriv` as the
+  `postgres` user. Check that the service entry shows that command under
+  Services → Processes → Logs.
+- The app passes `--sysvipc` to proot. Older builds without it fail with
+  `could not create shared memory segment: Function not implemented`.
+- The cluster lives in `/var/lib/postgresql/<version>/main`; if `PG_VERSION` is missing,
+  remove and reinstall PostgreSQL from Runtimes. The installer re-runs `initdb` and
+  recreates the `avps` admin user. Existing data directories are left alone.
+- Connection failures for `root` are expected: Debian uses peer authentication and proot's
+  fake uid 0 is not the kernel uid. Connect as the local admin instead:
+
+```sh
+psql -h 127.0.0.1 -U avps -d postgres
+```
+
+- The credentials are in `/root/.avps/postgres.cnf`; `/root/.pgpass` supplies the password
+  automatically for `psql`.
+
 ## A scheduled job did not run
 
 - The server must be running; cron is started and stopped with the server.

@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -44,7 +46,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.core.RuntimeKind
@@ -103,16 +107,18 @@ private fun SegmentedRow(labels: List<String>, selected: Int, onSelect: (Int) ->
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (index == selected) Accent else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 9.dp),
+                    .selectable(selected = index == selected, role = Role.Tab) { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (index == selected) AccentInk else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -178,22 +184,32 @@ private fun ServicesList(state: ServerState, controller: ServerController) {
                     if (service.status == SvcStatus.RUNNING || service.status == SvcStatus.STARTING) {
                         FilledIconButton(
                             onClick = { controller.stopService(service.id) },
+                            modifier = Modifier.size(48.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = SurfaceRaised,
                                 contentColor = Danger,
                             ),
                         ) {
-                            Icon(Icons.Outlined.Stop, contentDescription = "Stop", modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Outlined.Stop,
+                                contentDescription = "Stop ${service.label}",
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     } else {
                         FilledIconButton(
                             onClick = { controller.startService(service.id) },
+                            modifier = Modifier.size(48.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = Accent,
                                 contentColor = AccentInk,
                             ),
                         ) {
-                            Icon(Icons.Outlined.PlayArrow, contentDescription = "Start", modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Outlined.PlayArrow,
+                                contentDescription = "Start ${service.label}",
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
@@ -401,7 +417,7 @@ private fun description(kind: RuntimeKind): String = when (kind) {
     RuntimeKind.PYTHON -> "Optional. Uses uv with python-build-standalone; projects pick their own interpreter."
     RuntimeKind.CADDY -> "A second web server. Switch to it in Settings; nginx stays installed."
     RuntimeKind.MARIADB -> "MySQL-compatible database, bound to 127.0.0.1. Experimental under proot."
-    RuntimeKind.POSTGRES -> "Installed but not supervised yet: PostgreSQL refuses to run as root. Use it for experiments."
+    RuntimeKind.POSTGRES -> "Supervised SQL on 127.0.0.1:5432. Credentials are in /root/.avps/postgres.cnf."
     RuntimeKind.SSH -> "OpenSSH server for remote shell access. Enable and set the port in Settings."
     RuntimeKind.SUPERVISOR -> "Runs Laravel queue workers and other long-lived commands for projects."
 }

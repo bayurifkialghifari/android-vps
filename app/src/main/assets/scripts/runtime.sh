@@ -263,10 +263,88 @@ EOF
       install)
         apt_prepare
         apt-get install -y --no-install-recommends postgresql
+        PG_VER="$(ls /usr/lib/postgresql | sort -V | tail -n1)"
+        if [ -z "$PG_VER" ]; then
+          echo "PostgreSQL install failed: no server binary found"
+          exit 1
+        fi
+        DATA="/var/lib/postgresql/$PG_VER/main"
+        mkdir -p /run/postgresql /var/log/postgresql /root/.avps
+        chown postgres:postgres /run/postgresql /var/log/postgresql 2>/dev/null || true
+        chmod 2775 /run/postgresql 2>/dev/null || true
+        # Debian's pg_createcluster drops privileges with su, which makes initdb see
+        # inconsistent ownership under proot. Run initdb directly as the postgres user.
+        FRESH=0
+        if [ ! -s "$DATA/PG_VERSION" ]; then
+          FRESH=1
+          rm -rf "$DATA"
+          mkdir -p "$DATA"
+          chown postgres:postgres "$DATA"
+          if ! setpriv --reuid=postgres --regid=postgres --init-groups \
+            "/usr/lib/postgresql/$PG_VER/bin/initdb" -D "$DATA" \
+            --auth-local=trust --auth-host=scram-sha-256 \
+            --encoding=UTF8 --locale=C.UTF-8 >/tmp/postgres-initdb.log 2>&1; then
+            tail -n 20 /tmp/postgres-initdb.log
+            echo "PostgreSQL initdb failed"
+            exit 1
+          fi
+        fi
+        # A new cluster needs a new admin role, even if an old credentials file survived.
+        if [ "$FRESH" = "1" ]; then
+          rm -f /root/.avps/postgres.cnf /root/.pgpass
+        fi
+        if ! grep -q "^listen_addresses = '127.0.0.1'" "$DATA/postgresql.conf" 2>/dev/null; then
+          cat >> "$DATA/postgresql.conf" <<'EOF'
+listen_addresses = '127.0.0.1'
+port = 5432
+unix_socket_directories = '/var/run/postgresql'
+shared_buffers = 64MB
+max_connections = 50
+EOF
+        fi
+        if [ ! -f /root/.avps/postgres.cnf ]; then
+          # Start once over the Unix socket, create the admin role, then stop. The app
+          # supervises the server from Services onwards.
+          setpriv --reuid=postgres --regid=postgres --init-groups \
+            "/usr/lib/postgresql/$PG_VER/bin/pg_ctl" -D "$DATA" \
+            -l /var/log/postgresql/bootstrap.log -w start
+          PASS="$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+          if ! setpriv --reuid=postgres --regid=postgres --init-groups \
+            psql -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE avps LOGIN SUPERUSER PASSWORD '$PASS';"; then
+            setpriv --reuid=postgres --regid=postgres --init-groups \
+              "/usr/lib/postgresql/$PG_VER/bin/pg_ctl" -D "$DATA" -m fast -w stop || true
+            echo "Could not create the PostgreSQL admin user"
+            exit 1
+          fi
+          cat > /root/.avps/postgres.cnf <<EOF
+[client]
+host=127.0.0.1
+port=5432
+user=avps
+password=$PASS
+EOF
+          chmod 600 /root/.avps/postgres.cnf
+          setpriv --reuid=postgres --regid=postgres --init-groups \
+            "/usr/lib/postgresql/$PG_VER/bin/pg_ctl" -D "$DATA" -m fast -w stop
+          echo "PostgreSQL local admin ready (avps)"
+        fi
+        if [ -f /root/.avps/postgres.cnf ] && [ ! -f /root/.pgpass ]; then
+          PASS="$(sed -n 's/^password=//p' /root/.avps/postgres.cnf)"
+          if [ -n "$PASS" ]; then
+            printf '127.0.0.1:5432:*:avps:%s\n' "$PASS" > /root/.pgpass
+            chmod 600 /root/.pgpass
+          fi
+        fi
         echo "PostgreSQL installed"
         ;;
       uninstall)
-        apt-get purge -y postgresql postgresql-common || true
+        PG_VER="$(ls /usr/lib/postgresql 2>/dev/null | sort -V | tail -n1 || true)"
+        if [ -n "$PG_VER" ]; then
+          apt-get purge -y postgresql postgresql-common "postgresql-$PG_VER" || true
+        else
+          apt-get purge -y postgresql postgresql-common || true
+        fi
         echo "PostgreSQL removed (data kept in /var/lib/postgresql)"
         ;;
     esac

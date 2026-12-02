@@ -402,6 +402,15 @@ class ServerController(private val ctx: Context) {
             appendLine("${it.name} schedule=${it.schedule} enabled=${it.enabled} wd=${it.workdir} cmd=${it.command}")
         }
         appendLine()
+        val pgVersion = File(paths.rootfs, "usr/lib/postgresql").list()
+            ?.filter { it.toIntOrNull() != null }?.maxByOrNull { it.toInt() }
+        appendLine("== databases ==")
+        appendLine(
+            "mariadb=${File(paths.rootfs, "usr/sbin/mariadbd").exists()} " +
+                "postgres=${pgVersion != null && File(paths.rootfs, "var/lib/postgresql/$pgVersion/main/PG_VERSION").exists()} " +
+                "pg_version=${pgVersion ?: "none"}",
+        )
+        appendLine()
         appendLine("== tunnel routes ==")
         val tunnelState = tunnels.state.value
         appendLine(
@@ -528,7 +537,8 @@ class ServerController(private val ctx: Context) {
 
     private fun prepareRuntime() {
         for (dir in listOf(
-            "run/php", "run/mysqld", "run/sshd", "var/log/nginx", "var/www/html",
+            "run/php", "run/mysqld", "run/postgresql", "run/sshd", "var/log/nginx",
+            "var/log/postgresql", "var/www/html",
             "var/lib/mysql", "root/app", "etc/nginx/conf.d", "etc/caddy/conf.d",
             "root/.avps/workers", "root/.avps/logs", "root/.avps/logs/jobs", "root/.avps/jobs",
             "etc/supervisor/conf.d", "etc/cron.d",
@@ -624,6 +634,27 @@ class ServerController(private val ctx: Context) {
                     "--bind-address=127.0.0.1",
                     "--innodb-use-native-aio=0",
                 ),
+            )
+        }
+        val pgVersion = File(paths.rootfs, "usr/lib/postgresql")
+            .list()?.filter { it.toIntOrNull() != null }
+            ?.sortedBy { it.toInt() }
+            ?.lastOrNull()
+        if (pgVersion != null &&
+            File(paths.rootfs, "var/lib/postgresql/$pgVersion/main/PG_VERSION").exists()
+        ) {
+            // proot reports uid 0, and PostgreSQL refuses to run as root. setpriv drops to
+            // the postgres user; proot's --sysvipc extension supplies the shared memory and
+            // semaphores PostgreSQL expects on Android.
+            defs += ServiceDef(
+                "postgres", "PostgreSQL", "SQL · port 5432", 5432,
+                listOf(
+                    "/usr/bin/setpriv",
+                    "--reuid=postgres", "--regid=postgres", "--init-groups",
+                    "/usr/lib/postgresql/$pgVersion/bin/postgres",
+                    "-D", "/var/lib/postgresql/$pgVersion/main",
+                ),
+                workdir = "/var/lib/postgresql",
             )
         }
         if (schedules.cronInstalled) {

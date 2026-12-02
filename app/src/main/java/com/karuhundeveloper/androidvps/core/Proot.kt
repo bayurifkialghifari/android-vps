@@ -19,7 +19,12 @@ class Proot(private val ctx: Context, private val paths: Paths) {
         workdir: String = "/root",
     ): List<String> = buildList {
         add(paths.exe("proot"))
-        addAll(listOf("-0", "--link2symlink", "--kill-on-exit", "-r", paths.rootfs.path, "-w", workdir))
+        addAll(
+            listOf(
+                "-0", "--link2symlink", "--kill-on-exit", "--sysvipc",
+                "-r", paths.rootfs.path, "-w", workdir,
+            ),
+        )
         for (bind in BINDS) addAll(listOf("-b", bind))
         addAll(listOf("-b", "${paths.shared.path}:/mnt/shared"))
         add("/usr/bin/env")

@@ -283,9 +283,15 @@ class RuntimeManager(
         if (File(paths.rootfs, "usr/sbin/mariadbd").exists() || File(paths.rootfs, "usr/sbin/mysqld").exists()) {
             list += RuntimeUi("mariadb", RuntimeKind.MARIADB, "system", "MariaDB", true, detail = "/usr/sbin/mariadbd")
         }
-        File(paths.rootfs, "usr/lib/postgresql").listFiles()?.firstOrNull()?.let { dir ->
-            list += RuntimeUi("postgres", RuntimeKind.POSTGRES, dir.name, "PostgreSQL ${dir.name}", true, detail = dir.name)
-        }
+        File(paths.rootfs, "usr/lib/postgresql").listFiles()
+            ?.filter { it.name.toIntOrNull() != null }
+            ?.maxByOrNull { it.name.toInt() }
+            ?.let { dir ->
+                list += RuntimeUi(
+                    "postgres", RuntimeKind.POSTGRES, dir.name, "PostgreSQL ${dir.name}", true,
+                    detail = "/var/lib/postgresql/${dir.name}/main",
+                )
+            }
         if (File(paths.rootfs, "usr/sbin/sshd").exists()) {
             list += RuntimeUi("ssh", RuntimeKind.SSH, "system", "OpenSSH", true, detail = "/usr/sbin/sshd")
         }

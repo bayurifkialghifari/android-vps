@@ -4,6 +4,37 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- **PostgreSQL is now supervised** like the rest of the stack. Install it from Runtimes and
+  it starts and stops with the server on `127.0.0.1:5432`.
+- The installer initializes the cluster directly with `initdb` as the `postgres` user,
+  writes the loopback configuration, starts PostgreSQL once to create an `avps` superuser,
+  and stores its credentials in `/root/.avps/postgres.cnf` (mode 600). `/root/.pgpass`
+  lets `psql` connect without a password prompt.
+- proot now runs with `--sysvipc`, which provides the System V shared memory and semaphores
+  PostgreSQL needs on Android.
+- PHP installs bundle `php-pgsql`, so PDO can reach PostgreSQL from projects.
+- Diagnostics export now includes MariaDB/PostgreSQL install and cluster state.
+
+### Changed
+
+- PostgreSQL shows as **Working** instead of beta in the runtime list and documentation.
+- Accessibility: segmented tabs expose a tab role, icon buttons and toggles have
+  descriptive labels for TalkBack, primary touch targets are at least 48 dp, and tab
+  labels no longer clip at larger system font sizes.
+- App version is now 0.5.0 (versionCode 8).
+
+### Notes
+
+- MySQL 8 was evaluated and deferred: Oracle's MySQL APT repository publishes only
+  `amd64`/`i386` packages for Debian, so there is no supported arm64 install path for
+  Android devices. MariaDB remains the MySQL-compatible option.
+- Releases stay debug-signed for now. The signing pipeline is deferred until a release
+  keystore is available, because changing signatures forces a reinstall.
+
 ## [0.4.1] - 2026-12-02
 
 ### Added

@@ -43,6 +43,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
   export/import, and one-file backups of project folders plus MariaDB dumps.
 - **Scheduled jobs**: cron commands managed from Services → Schedules, with presets,
   pause/resume, run now, and per-job logs.
+- **PostgreSQL**: supervised on `127.0.0.1:5432` under the `postgres` user, with a local
+  `avps` superuser and credentials in `/root/.avps/postgres.cnf`.
 - **In-app updates**: check GitHub Releases, download the APK, verify its checksum, and
   open the system installer. Settings also shows the changelog.
 - **Battery/Wi-Fi locks** so the server keeps running with the screen off.
@@ -142,8 +144,8 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 - **No systemd.** Services are supervised by the app; `policy-rc.d` blocks package
   post-install scripts from trying to start daemons.
 - **Ports below 1024 are unavailable.** nginx listens on 8080, not 80.
-- **Databases are beta.** MariaDB works with `innodb_use_native_aio=0`; PostgreSQL is
-  installed but not supervised because it refuses to run as root.
+- **Databases are heavy.** MariaDB runs with `innodb_use_native_aio=0`; PostgreSQL runs
+  under the `postgres` user through `setpriv`, backed by proot's `--sysvipc` extension.
 - **Android may kill children.** On Android 12+, raise the phantom process limit:
   `adb shell device_config put activity_manager max_phantom_processes 2147483647`
 - **Battery optimisation** must be disabled for reliable background operation.

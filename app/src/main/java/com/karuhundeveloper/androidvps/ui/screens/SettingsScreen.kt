@@ -49,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -434,6 +436,9 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
                 Switch(
                     checked = state.sshEnabled,
                     onCheckedChange = { controller.setSshEnabled(it) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Enable SSH server"
+                    },
                     enabled = sshInstalled,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = AccentInk,
@@ -478,6 +483,9 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
                     Switch(
                         checked = state.sshPasswordAuth,
                         onCheckedChange = { controller.setSshPasswordAuth(it) },
+                        modifier = Modifier.semantics {
+                            contentDescription = "Allow SSH password sign-in"
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = AccentInk,
                             checkedTrackColor = Accent,
@@ -519,6 +527,9 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
                 RadioButton(
                     selected = state.webServer == "nginx",
                     onClick = { controller.setWebServer("nginx") },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Use nginx as the web server"
+                    },
                     colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextSecondary),
                 )
             }
@@ -539,6 +550,9 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
                 RadioButton(
                     selected = state.webServer == "caddy",
                     onClick = { controller.setWebServer("caddy") },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Use Caddy as the web server"
+                    },
                     enabled = caddyInstalled,
                     colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextSecondary),
                 )

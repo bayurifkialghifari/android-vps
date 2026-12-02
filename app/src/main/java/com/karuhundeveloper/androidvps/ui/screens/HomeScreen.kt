@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.core.Rootfs
@@ -247,6 +249,9 @@ private fun StackCard(state: ServerState, controller: ServerController) {
             Checkbox(
                 checked = maria,
                 onCheckedChange = { maria = it },
+                modifier = Modifier.semantics {
+                    contentDescription = "Include MariaDB in the stack"
+                },
                 colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = MaterialTheme.colorScheme.background),
             )
             Text("Include MariaDB", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)

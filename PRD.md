@@ -180,13 +180,14 @@ target: install once, start services, add projects, and publish them.
 | 3 | Tunnel routing UI, health checks, monitoring polish | Done |
 | 4 | Disk usage, log rotation, manifest, backup/restore, SSH key fix | Done |
 | 5 | Scheduled jobs with cron, per-job logs | Done |
-| 6 | PostgreSQL supervision, signed releases, accessibility pass | Planned |
+| 6 | PostgreSQL supervision, accessibility pass | Done |
+| 7 | Signed releases | Deferred until a release keystore is available |
 
 ## Open questions
 
 - Should the app bundle a second rootfs variant with PHP preinstalled to shorten setup?
 - How much of the project manager can work without a git binary or a remote?
-- Is PostgreSQL viable under proot with a fake non-root uid, or should it stay
-  experimental?
+- ~~Is PostgreSQL viable under proot with a fake non-root uid?~~ Yes: run it through
+  `setpriv` with proot's `--sysvipc` extension, and supervise it with the stack.
 - Should token mode support multiple hostnames from the app, or always defer to the
   Cloudflare dashboard?

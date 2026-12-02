@@ -52,7 +52,7 @@ fun statusColor(status: SvcStatus): Color = when (status) {
     SvcStatus.RUNNING -> Success
     SvcStatus.STARTING -> Accent
     SvcStatus.ERROR -> Danger
-    SvcStatus.STOPPED -> TextSecondary.copy(alpha = 0.6f)
+    SvcStatus.STOPPED -> TextSecondary.copy(alpha = 0.8f)
 }
 
 @Composable

@@ -63,11 +63,21 @@
 
 ## v0.5.0 — hardening
 
-- PostgreSQL supervised under a fake non-root uid.
-- MySQL 8 evaluation.
-- Signed release pipeline with the keystore secrets enabled.
-- More device testing.
-- Accessibility and localization pass.
+- PostgreSQL supervised under the `postgres` user with `setpriv`, backed by proot's
+  `--sysvipc` extension, with a local `avps` superuser and docs.
+- Accessibility pass: tab semantics, TalkBack labels on icon buttons and toggles, 48 dp
+  touch targets, and layouts that survive larger system font sizes.
+- MySQL 8 evaluated: Oracle's APT repository has no arm64 Debian packages, so MariaDB stays
+  the MySQL-compatible option.
+- Signed release pipeline deferred until a release keystore is available; v0.5.0 ships
+  debug-signed like previous versions.
+
+## Next — v0.6.0 ideas
+
+- Signed release pipeline with the keystore secrets enabled, accepting the one-time
+  uninstall/reinstall when the signature changes.
+- Continued device testing across Android versions and low-memory devices.
+- Localization once the English strings are extracted.
 
 ## Ideas, not commitments
 

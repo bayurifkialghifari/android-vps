@@ -34,6 +34,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -133,6 +135,9 @@ fun SchedulesSection(state: ServerState, controller: ServerController) {
                         Switch(
                             checked = job.enabled,
                             onCheckedChange = { controller.schedules.setEnabled(job.id, it) },
+                            modifier = Modifier.semantics {
+                                contentDescription = "Enable ${job.name}"
+                            },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = AccentInk,
                                 checkedTrackColor = Accent,

@@ -103,11 +103,31 @@ mariadb --defaults-extra-file=/root/.avps/mariadb.cnf
 
 ## PostgreSQL
 
-- Install from Runtimes.
-- **Beta:** PostgreSQL refuses to run as root, and proot reports uid 0. It is installed
-  but not supervised yet.
-- Data lives in `/var/lib/postgresql`.
-- A future release may run it under a fake non-root uid with proot's `-i` option.
+- Install from Runtimes. The app supervises it with the rest of the stack.
+- Bound to `127.0.0.1:5432`; data lives in `/var/lib/postgresql/<version>/main`.
+- proot reports uid 0, and PostgreSQL refuses to run as root. The runner uses Debian's
+  `setpriv` to drop to the `postgres` user before the server starts.
+- proot's `--sysvipc` extension provides the System V shared memory and semaphores that
+  PostgreSQL expects. Without it, `initdb` fails with
+  `could not create shared memory segment: Function not implemented`.
+- The installer creates a local `avps` superuser. Credentials are in
+  `/root/.avps/postgres.cnf` (mode 600), and `/root/.pgpass` makes password prompts
+  unnecessary for the `avps` user.
+
+```sh
+psql -h 127.0.0.1 -U avps -d postgres
+```
+
+Create an application database and user:
+
+```sh
+psql -h 127.0.0.1 -U avps -d postgres \
+  -c "CREATE USER app WITH PASSWORD 'secret';" \
+  -c "CREATE DATABASE app OWNER app;"
+```
+
+- Removing PostgreSQL purges the server packages but leaves `/var/lib/postgresql` and the
+  admin files in place, so reinstalling keeps existing databases.
 
 ## OpenSSH
 

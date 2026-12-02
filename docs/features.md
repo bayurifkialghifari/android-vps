@@ -32,7 +32,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Python via uv | Working | Optional, per-project interpreters |
 | Caddy as an alternative | Beta | Install and switch in Settings |
 | MariaDB | Working | `innodb_use_native_aio=0`, loopback only, local admin bootstrap |
-| PostgreSQL | Beta | Installed, not supervised (root restriction) |
+| PostgreSQL | Working | Supervised under the `postgres` user, loopback only |
 | Supervisor | Working | For queue workers and long-lived commands |
 | SSH server | Working | Configurable port, key auth default |
 | SSH password auth | Working | Opt-in, set the password with `passwd` |
@@ -74,7 +74,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Install MariaDB | Working | Optional during stack install |
-| Install PostgreSQL | Beta | Not auto-started |
+| Install PostgreSQL | Working | Starts with the server, local `avps` superuser |
 | Create database/user | Working | Services → Databases |
 | Connection details + copy | Working | Generated password, loopback by default |
 | Backup/restore | Working | Part of Settings → Backups |
@@ -109,5 +109,5 @@ Status legend: **Working** · **Beta** · **Planned**
 - No ports below 1024.
 - Android may kill child processes; raise the phantom process limit.
 - Battery optimisation must be disabled for reliable background operation.
-- MariaDB and PostgreSQL are heavy and remain beta under proot.
+- MariaDB and PostgreSQL are heavy; run one database server at a time on low-memory devices.
 - The app is sideload-only because it downloads and executes binaries.
