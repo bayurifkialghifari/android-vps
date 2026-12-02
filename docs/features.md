@@ -8,7 +8,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | --- | --- | --- |
 | Debian 12 arm64 under proot | Working | Downloaded once, app-private |
 | Foreground service + wake locks | Working | Keeps services alive with screen off |
-| Orphan process cleanup | Working | Kills leftovers from a force-stop |
+| Orphan process cleanup | Working | Kills leftovers from a force-stop, even when `/proc` hides them |
 | Process-tree stop | Working | PPID scan via `/proc/<pid>/stat` |
 | Crash restart with backoff | Working | Six attempts, 1 s → 30 s |
 | Live CPU/RAM/storage/network | Working | 1 s sampling, 60 s CPU sparkline |
@@ -22,7 +22,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | --- | --- | --- |
 | nginx on port 8080 | Working | Ports below 1024 are unavailable |
 | PHP-FPM + SQLite | Working | PHP 8.2 from Debian by default |
-| PHP multi-version | Working | Sury repository, 8.1–8.4 catalog |
+| PHP multi-version | Working | Sury repository, 8.1–8.6 catalog |
 | PHP default switching | Working | Rebuilds the stable socket link |
 | Node demo on port 3000 | Working | Serves a small JSON status page |
 | Node via nvm | Working | 18/20/22/24 catalog, PM2 on first install |
@@ -40,12 +40,17 @@ Status legend: **Working** · **Beta** · **Planned**
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Project list and creation | Planned | Runtime, command, port, process mode |
-| nginx/Caddy site generation | Planned | One site per project |
-| PM2 process mode | Planned | Per-project Node interpreter |
-| Supervisor presets | Planned | Laravel queue worker preset |
-| Start/stop/restart per project | Planned | Logs per project |
-| Git clone | Planned | Uses git inside Debian |
+| Project list and creation | Working | Runtime, version, command, port, process mode |
+| nginx/Caddy site generation | Working | One vhost per project, reloaded on change |
+| PM2 process mode | Working | Per-version `pm2-runtime` |
+| Supervisor workers | Working | Program blocks with process-group stop |
+| Start/stop/restart per project | Working | Persisted, with per-project logs |
+| Edit port, command, runtime version, mode | Working | Stops the old process, then starts the new one |
+| Custom start commands | Working | `{port}`, `{host}`, `{webroot}`, `$PHP_BIN`, npm/pnpm/artisan |
+| Runtime install progress | Working | Scrolls to the live apt log and highlights the running install |
+| Git clone | Working | Depth-1 clone into the project folder |
+| Automatic port allocation | Working | Starts at 8081; reserved ports skipped |
+| Laravel one-click preset | Planned | PHP site plus queue worker in one step |
 
 ## Tunnel and networking
 

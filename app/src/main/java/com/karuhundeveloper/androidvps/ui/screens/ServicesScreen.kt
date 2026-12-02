@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -32,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,7 @@ import com.karuhundeveloper.androidvps.ui.theme.Surface
 import com.karuhundeveloper.androidvps.ui.theme.SurfaceRaised
 import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 @Composable
 fun ServicesScreen(state: ServerState, controller: ServerController) {
@@ -210,6 +213,15 @@ private fun RuntimesList(controller: ServerController) {
     val runtimes by controller.runtimes.state.collectAsStateWithLifecycle()
     val busy by controller.runtimes.busy.collectAsStateWithLifecycle()
     val log by controller.runtimes.log.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+
+    // Jump to the operation log as soon as an install starts, then keep it in view.
+    LaunchedEffect(busy, log.size) {
+        if (busy != null && log.isNotEmpty()) {
+            delay(120)
+            runCatching { listState.animateScrollToItem(RuntimeKind.entries.size) }
+        }
+    }
 
     if (!controller.rootfs.installed) {
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -219,6 +231,7 @@ private fun RuntimesList(controller: ServerController) {
     }
 
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -226,7 +239,7 @@ private fun RuntimesList(controller: ServerController) {
             RuntimeCard(
                 kind = kind,
                 entries = runtimes.filter { it.kind == kind },
-                busy = busy != null,
+                busyId = busy,
                 controller = controller,
             )
         }
@@ -259,9 +272,10 @@ private fun RuntimesList(controller: ServerController) {
 private fun RuntimeCard(
     kind: RuntimeKind,
     entries: List<RuntimeUi>,
-    busy: Boolean,
+    busyId: String?,
     controller: ServerController,
 ) {
+    val busy = busyId != null
     val default = controller.runtimes.defaultVersion(kind)
     val available = controller.runtimes.availableVersions(kind)
         .filter { version -> entries.none { it.version == version } }
@@ -330,19 +344,34 @@ private fun RuntimeCard(
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 available.forEach { version ->
+                    val id = "${kind.key}:$version"
+                    val installing = busyId == id
                     OutlinedButton(
                         onClick = { controller.runtimes.install(kind, version) },
                         enabled = !busy,
                         shape = RoundedCornerShape(8.dp),
                     ) {
                         Text(
-                            if (version.isBlank()) "Install" else "Install $version",
+                            when {
+                                installing -> "Installing…"
+                                version.isBlank() -> "Install"
+                                else -> "Install $version"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Accent,
+                            color = if (installing) TextSecondary else Accent,
                         )
                     }
                 }
             }
+        }
+
+        if (busyId != null && busyId.startsWith("${kind.key}:")) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = Accent,
+                trackColor = TextSecondary.copy(alpha = 0.15f),
+            )
         }
     }
 }

@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -41,6 +43,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.core.ServerController
 import com.karuhundeveloper.androidvps.ui.screens.HomeScreen
+import com.karuhundeveloper.androidvps.ui.screens.ProjectsScreen
 import com.karuhundeveloper.androidvps.ui.screens.ServicesScreen
 import com.karuhundeveloper.androidvps.ui.screens.SettingsScreen
 import com.karuhundeveloper.androidvps.ui.screens.TerminalScreen
@@ -56,6 +59,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 private val tabs = listOf(
     Tab("Home", Icons.Outlined.Home),
     Tab("Services", Icons.Outlined.Dns),
+    Tab("Projects", Icons.Outlined.Folder),
     Tab("Terminal", Icons.Outlined.Terminal),
     Tab("Tunnel", Icons.Outlined.Cloud),
     Tab("Settings", Icons.Outlined.Settings),
@@ -96,7 +100,9 @@ fun AppRoot(controller: ServerController) {
                                 selected = tab == index,
                                 onClick = { tab = index },
                                 icon = { Icon(item.icon, contentDescription = item.label) },
-                                label = { Text(item.label) },
+                                label = {
+                                    Text(item.label, style = MaterialTheme.typography.labelSmall)
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = AccentInk,
                                     selectedTextColor = Accent,
@@ -117,11 +123,12 @@ fun AppRoot(controller: ServerController) {
                     state = state,
                     controller = controller,
                     onServices = { tab = 1 },
-                    onTunnel = { tab = 3 },
+                    onTunnel = { tab = 4 },
                 )
                 1 -> ServicesScreen(state, controller)
-                2 -> TerminalScreen(controller)
-                3 -> TunnelScreen(state, controller)
+                2 -> ProjectsScreen(state, controller)
+                3 -> TerminalScreen(controller)
+                4 -> TunnelScreen(state, controller)
                 else -> SettingsScreen(state, controller)
             }
         }

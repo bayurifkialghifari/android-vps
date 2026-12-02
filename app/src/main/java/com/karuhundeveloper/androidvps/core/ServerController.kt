@@ -62,6 +62,7 @@ private data class ServiceDef(
     val argv: List<String>,
     val env: Map<String, String> = emptyMap(),
     val direct: Boolean = false,
+    val workdir: String = "/root",
 )
 
 class ServerController(private val ctx: Context) {
@@ -72,6 +73,7 @@ class ServerController(private val ctx: Context) {
     val terminal = TerminalSession(proot, paths)
     val settings = Settings(ctx)
     val runtimes = RuntimeManager(ctx, paths, proot, rootfs)
+    val projects = ProjectManager(ctx, paths, proot, runtimes, rootfs)
     val metrics = MetricsSampler(paths) { serverRootPids() }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -115,6 +117,8 @@ class ServerController(private val ctx: Context) {
                 startService("php")
             }
         }
+        projects.onChanged = { change, id -> handleProjectChange(change, id) }
+        projects.onStopService = { id -> stopService(id) }
         metrics.start(scope)
         killOrphans()
         reconcile()
@@ -134,20 +138,33 @@ class ServerController(private val ctx: Context) {
     private fun killOrphans() {
         val myPid = android.os.Process.myPid()
         val myUid = android.os.Process.myUid()
+        val keep = setOfNotNull(myPid, terminal.pid())
         var killed = 0
         File("/proc").listFiles()?.forEach { dir ->
             val pid = dir.name.toIntOrNull() ?: return@forEach
-            if (pid == myPid) return@forEach
+            if (pid in keep) return@forEach
             val uid = runCatching {
                 File(dir, "status").useLines { lines ->
                     lines.firstOrNull { it.startsWith("Uid:") }
                         ?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.toInt()
                 }
-            }.getOrNull() ?: return@forEach
-            if (uid != myUid) return@forEach
+            }.getOrNull()
+            // A tracee under proot can be ptraced in a way that hides its status from
+            // another process. Fall back to the command line for known guest programs.
+            if (uid != null && uid != myUid) return@forEach
+            if (uid == null && !looksLikeGuestProcess(dir)) return@forEach
             if (runCatching { Os.kill(pid, OsConstants.SIGKILL) }.isSuccess) killed++
         }
         if (killed > 0) logActivity("Cleaned up $killed leftover processes")
+    }
+
+    private fun looksLikeGuestProcess(dir: File): Boolean {
+        val comm = runCatching { File(dir, "comm").readText().trim() }.getOrDefault("")
+        val cmd = runCatching {
+            File(dir, "cmdline").readText().replace('\u0000', ' ')
+        }.getOrDefault("")
+        val haystack = "$comm $cmd".lowercase()
+        return GUEST_MARKERS.any { haystack.contains(it) }
     }
 
     fun token(): String = runCatching { secrets.getString("cf_token", "").orEmpty() }.getOrDefault("")
@@ -167,6 +184,7 @@ class ServerController(private val ctx: Context) {
         if (value == settings.webServer) return
         settings.webServer = value
         _state.update { it.copy(webServer = value) }
+        prepareRuntime()
         runners[if (value == "caddy") "nginx" else "caddy"]?.stop()
         reconcile()
         if (_state.value.running) startService(value)
@@ -223,6 +241,7 @@ class ServerController(private val ctx: Context) {
                 _state.update { it.copy(activity = emptyList()) }
                 logActivity("Debian installed")
                 runtimes.refresh()
+                projects.ensureConfigs()
                 reconcile()
             } catch (e: Exception) {
                 _state.update {
@@ -260,6 +279,7 @@ class ServerController(private val ctx: Context) {
                     _state.update { it.copy(stackInstalling = false, stackInstalled = true) }
                     logActivity("Stack installed")
                     runtimes.refresh()
+                    projects.ensureConfigs()
                     reconcile()
                 } else {
                     appendInstall("Installer exited with code $rc")
@@ -279,6 +299,7 @@ class ServerController(private val ctx: Context) {
         if (!rootfs.installed) return
         rootfs.refresh()
         prepareRuntime()
+        projects.ensureConfigs()
         reconcile()
         _state.update { it.copy(running = true, localIp = localIp(), error = null) }
         ServerService.start(ctx)
@@ -308,6 +329,7 @@ class ServerController(private val ctx: Context) {
 
     fun reset() {
         stopAll()
+        projects.clear()
         runners.clear()
         val job = scope.launch {
             _state.update { it.copy(installing = true, phase = Rootfs.Phase.Absent) }
@@ -338,6 +360,17 @@ class ServerController(private val ctx: Context) {
         appendLine()
         appendLine("== install ==")
         _state.value.installLog.forEach(::appendLine)
+        appendLine()
+        appendLine("== projects ==")
+        for (project in projects.state.value) {
+            appendLine(
+                "${project.name} runtime=${project.runtime.key} version=${project.version} " +
+                    "mode=${project.mode.key} port=${project.port} enabled=${project.enabled} path=${project.path}",
+            )
+        }
+        appendLine()
+        appendLine("== project operations ==")
+        projects.log.value.forEach(::appendLine)
         for (service in _state.value.services) {
             appendLine()
             appendLine("== ${service.id} ==")
@@ -361,13 +394,113 @@ class ServerController(private val ctx: Context) {
         }
     }
 
+    private fun handleProjectChange(change: ProjectChange, projectId: String?) {
+        reconcile()
+        if ((change == ProjectChange.CREATED || change == ProjectChange.STARTED) &&
+            !_state.value.running && projects.state.value.any { it.enabled }
+        ) {
+            startAll()
+        }
+        if (_state.value.running) {
+            val target = projectId?.let { projects.find(it) }
+            when {
+                // A worker's command lives in its launcher script, which supervisor does
+                // not watch. Restart the program so the new command takes effect.
+                target != null && target.isWorker && target.enabled &&
+                    (change == ProjectChange.UPDATED || change == ProjectChange.RESTARTED) ->
+                    restartWorker(target)
+                change == ProjectChange.RESTARTED && target != null -> {
+                    stopService(target.serviceId)
+                    if (target.enabled && target.hasProcess) startService(target.serviceId)
+                }
+                target != null && target.enabled && target.hasProcess ->
+                    startService(target.serviceId)
+                change == ProjectChange.STARTED || change == ProjectChange.CREATED ->
+                    projects.state.value
+                        .filter { it.enabled && it.hasProcess }
+                        .forEach { startService(it.serviceId) }
+            }
+            if (projects.state.value.any { it.enabled && it.isWorker }) {
+                startService("supervisord")
+            }
+            reloadWebServer()
+            reloadSupervisor()
+        }
+    }
+
+    /** Restarts one supervisor program so it rereads its launcher script. */
+    private fun restartWorker(project: Project) {
+        if (runners["supervisord"]?.pid() == null) return
+        scope.launch {
+            delay(600)
+            proot.run(listOf("/usr/bin/supervisorctl", "restart", "avps-${project.slug}")) { line ->
+                if (line.isNotBlank()) logActivity("supervisor: ${line.take(140)}")
+            }
+        }
+    }
+
+    private var reloadJob: Job? = null
+
+    /** Ask the active web server to reread its vhost directory. */
+    private fun reloadWebServer() {
+        if (!_state.value.running) return
+        reloadJob?.cancel()
+        reloadJob = scope.launch {
+            if (settings.webServer == "caddy") {
+                if (runners["caddy"]?.pid() == null) return@launch
+                proot.run(
+                    listOf("/usr/local/bin/caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"),
+                ) { line -> if (line.isNotBlank()) logActivity("caddy: ${line.take(140)}") }
+            } else {
+                if (runners["nginx"]?.pid() == null) return@launch
+                var failed: String? = null
+                val test = proot.run(listOf("/usr/sbin/nginx", "-t")) { line ->
+                    if (line.contains("emerg") || line.contains("error")) failed = line
+                }
+                if (test == 0) {
+                    proot.run(listOf("/usr/sbin/nginx", "-s", "reload")) { line ->
+                        if (line.isNotBlank()) logActivity("nginx: ${line.take(140)}")
+                    }
+                } else {
+                    logActivity("nginx config test failed: ${failed ?: "exit $test"}")
+                }
+            }
+        }
+    }
+
+    /** supervisord only rereads program blocks when told to. */
+    private fun reloadSupervisor() {
+        if (runners["supervisord"]?.pid() == null) return
+        scope.launch {
+            // Give a just-started supervisord a moment to create its control socket.
+            delay(1_500)
+            proot.run(listOf("/usr/bin/supervisorctl", "update")) { line ->
+                if (line.isNotBlank()) logActivity("supervisor: ${line.take(140)}")
+            }
+        }
+    }
+
     private fun stackInstalled(): Boolean = File(paths.rootfs, "root/.avps-stack").exists()
 
     private fun prepareRuntime() {
-        for (dir in listOf("run/php", "run/mysqld", "run/sshd", "var/log/nginx", "var/www/html", "var/lib/mysql", "root/app")) {
+        for (dir in listOf(
+            "run/php", "run/mysqld", "run/sshd", "var/log/nginx", "var/www/html",
+            "var/lib/mysql", "root/app", "etc/nginx/conf.d", "etc/caddy/conf.d",
+            "root/.avps/workers", "root/.avps/logs", "etc/supervisor/conf.d",
+        )) {
             File(paths.rootfs, dir).mkdirs()
         }
         syncPhpSocket()
+        ensureCaddyImport()
+    }
+
+    private fun ensureCaddyImport() {
+        val caddyfile = File(paths.rootfs, "etc/caddy/Caddyfile")
+        if (!caddyfile.exists()) return
+        val text = caddyfile.readText()
+        if (!text.contains("import /etc/caddy/conf.d/*.caddy")) {
+            caddyfile.appendText("\nimport /etc/caddy/conf.d/*.caddy\n")
+        }
     }
 
     /**
@@ -414,6 +547,25 @@ class ServerController(private val ctx: Context) {
                 else -> "/usr/bin/node"
             }
             defs += ServiceDef("node", "Node.js", "Demo app · port 3000", 3000, listOf(node, "/root/app/server.js"))
+        }
+        val projectList = projects.state.value
+        for (project in projectList.filter { it.enabled && it.hasProcess }) {
+            defs += ServiceDef(
+                id = project.serviceId,
+                label = project.name,
+                detail = "${project.runtime.label} · port ${project.port}",
+                port = project.port,
+                argv = projects.processArgv(project),
+                env = projects.processEnv(project),
+                workdir = project.path,
+            )
+        }
+        if (projectList.any { it.enabled && it.isWorker } && File(paths.rootfs, "usr/bin/supervisord").exists()) {
+            val workers = projectList.count { it.enabled && it.isWorker }
+            defs += ServiceDef(
+                "supervisord", "Supervisor", "Workers · $workers running", null,
+                listOf("/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"),
+            )
         }
         if (File(paths.rootfs, "usr/sbin/mariadbd").exists()) {
             defs += ServiceDef(
@@ -519,9 +671,16 @@ class ServerController(private val ctx: Context) {
                         val p = if (def.direct) {
                             ProcessBuilder(def.argv).redirectErrorStream(true).start()
                         } else {
-                            proot.start(def.argv, def.env)
+                            proot.start(def.argv, def.env, def.workdir)
+                        }
+                        if (stopping) {
+                            Proc.killTree(p)
+                            process = null
+                            break
                         }
                         process = p
+                        failures = 0
+                        backoff = 1000
                         set(SvcStatus.RUNNING, null)
                         p.inputStream.bufferedReader().useLines { lines ->
                             lines.forEach { line ->
@@ -614,5 +773,24 @@ class ServerController(private val ctx: Context) {
     companion object {
         private const val MAX_LOG_LINES = 200
         private const val MAX_FAILURES = 6
+
+        /**
+         * Command-line fragments that identify processes started inside the guest. They are
+         * only used when /proc/<pid>/status is unreadable, which happens for proot tracees.
+         */
+        private val GUEST_MARKERS = listOf(
+            "libproot.so",
+            "nginx",
+            "php-fpm",
+            "sshd",
+            "supervisord",
+            "mariadbd",
+            "mysqld",
+            "caddy",
+            "cloudflared",
+            "server.js",
+            "app.py",
+            "/root/projects/",
+        )
     }
 }

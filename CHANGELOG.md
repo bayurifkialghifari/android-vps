@@ -18,8 +18,23 @@ All notable changes to AndroidVPS are documented here. The format follows
 - SSH server toggle, configurable port, and optional password authentication.
 - System metrics: CPU, RAM, swap, storage, network rates and totals.
 - 60-second CPU sparkline and process count.
-- English product, design, Android, terminal, runtime, tunnel, build, and troubleshooting
-  documentation.
+- Project manager: create PHP, static, Node, Python, Go, and worker projects with a
+  runtime version, port, and process mode.
+- Generated nginx and Caddy vhosts per site project, reloaded without restarting.
+- Direct process mode for Node, Python, and Go projects.
+- PM2 mode for Node projects using the versioned `pm2-runtime`.
+- Supervisor mode for workers, with generated program blocks, restart policy, and logs.
+- Project editing: change name, version, mode, port, web root, and start command in place.
+  Saving stops the old process tree and starts the new configuration; workers are
+  restarted through `supervisorctl` so the new command takes effect immediately.
+- Custom project commands with `{port}`, `{host}`, `{webroot}`, and `PHP_BIN`, including
+  `npm run dev`, `pnpm run dev`, and `php artisan serve`.
+- Runtime installs scroll to the live operation log and show which version is installing.
+- PHP 8.5 and 8.6 in the version catalog.
+- Depth-1 `git clone` into a new project folder.
+- Six-tab layout with a dedicated Projects screen.
+- English product, design, Android, terminal, runtime, project, tunnel, build, and
+  troubleshooting documentation.
 - GitHub Actions CI and tag-release workflows.
 
 ### Changed
@@ -36,7 +51,9 @@ All notable changes to AndroidVPS are documented here. The format follows
 - Keyboard dead space in the terminal.
 - Stale PHP socket after changing the default version.
 - Services not stopping their whole process tree.
-- Orphan processes surviving a force-stop.
+- Orphan processes surviving a force-stop, including proot tracees whose `/proc` status is
+  hidden.
+- A stopped project leaving its port bound by an old process.
 - PHP-FPM refusing to start as root.
 - CPU and network metrics being unavailable because Android blocks `/proc/stat` and
   `/proc/net/dev`.

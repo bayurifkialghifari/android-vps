@@ -5,7 +5,7 @@ runs at a time; the log panel shows the installer output.
 
 ## PHP
 
-- Versions: 8.1, 8.2, 8.3, 8.4 (Sury repository for bookworm).
+- Versions: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 (Sury repository for bookworm).
 - The Debian stack installs 8.2 first. Add others as needed.
 - Each version has its own FPM pool and listens on `/run/php/php<version>-fpm.sock`.
 - nginx points at `/run/php/php-fpm.sock`; the app keeps that name linked to the default
@@ -26,7 +26,8 @@ php -v
 - The first install also installs PM2 globally.
 - The stack also ships a standalone Node at `/usr/local/bin/node` for the demo app.
 - nvm versions live in `/root/.nvm/versions/node/`.
-- The default is an nvm alias; project definitions (planned) call the versioned binary.
+- The default is an nvm alias. Projects call the versioned binary directly, so different
+  projects can use different Node versions.
 
 ```sh
 node -v
@@ -68,7 +69,10 @@ uv python list
     php_fastcgi unix//run/php/php-fpm.sock
     file_server
 }
+import /etc/caddy/conf.d/*.caddy
 ```
+
+The import line lets project sites live in `/etc/caddy/conf.d/`.
 
 - nginx stays installed; only one web server runs at a time.
 - Caddy's automatic HTTPS is not useful here because Android cannot bind port 443.
@@ -110,9 +114,11 @@ ssh -p 2222 root@<phone-ip>
 
 - Install from Runtimes.
 - Configuration lives in `/etc/supervisor/conf.d/`.
-- The planned Laravel preset uses `stopasgroup=true` and `killasgroup=true` so queue
-  workers do not leave orphans.
-- Start it from a project (planned) or manually:
+- Worker projects write a program block with `stopasgroup=true` and `killasgroup=true`, so
+  queue workers do not leave orphans.
+- The app supervises `supervisord` itself. Start a worker from the Projects tab; the
+  supervisor starts automatically when the first worker is enabled.
+- Manual use:
 
 ```sh
 supervisord -c /etc/supervisor/supervisord.conf

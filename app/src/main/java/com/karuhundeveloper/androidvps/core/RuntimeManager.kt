@@ -291,7 +291,7 @@ class RuntimeManager(
     }
 
     private fun available(kind: RuntimeKind): List<String> = when (kind) {
-        RuntimeKind.PHP -> listOf("8.1", "8.2", "8.3", "8.4")
+        RuntimeKind.PHP -> listOf("8.1", "8.2", "8.3", "8.4", "8.5", "8.6")
         RuntimeKind.NODE -> listOf("18", "20", "22", "24")
         RuntimeKind.GO -> listOf("1.22.12", "1.23.6", "1.24.4")
         RuntimeKind.PYTHON -> listOf("3.10", "3.11", "3.12", "3.13")

@@ -207,8 +207,8 @@ fun TerminalText(text: String) {
 }
 
 @Composable
-fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column {
+fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
         if (subtitle != null) {
             Spacer(Modifier.height(4.dp))

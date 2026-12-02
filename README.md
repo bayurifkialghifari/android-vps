@@ -10,6 +10,7 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 │    ├── nginx / Caddy  :8080                                  │
 │    ├── PHP-FPM        versioned unix sockets                 │
 │    ├── Node + PM2     :3000                                  │
+│    ├── projects        vhosts, direct apps, workers          │
 │    ├── MariaDB        :3306 (optional, loopback)             │
 │    ├── OpenSSH        :2222 (optional)                       │
 │    └── cloudflared    token mode                             │
@@ -20,8 +21,10 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 
 - **Debian 12 arm64** downloaded once, unpacked into app storage, run with proot.
 - **Stack installer**: nginx, PHP 8.2 + SQLite, Node.js, SQLite CLI, optional MariaDB.
-- **Runtime manager**: add and remove PHP 8.1–8.4, Node 18–24, Go, optional Python,
+- **Runtime manager**: add and remove PHP 8.1–8.6, Node 18–24, Go, optional Python,
   Caddy, MariaDB, PostgreSQL, OpenSSH, and Supervisor.
+- **Project manager**: PHP, static, Node, Python, Go, and worker projects, each with its
+  own port, generated nginx/Caddy vhost or process definition, and start/stop/logs.
 - **Supervisor** in a foreground service: start/stop/restart with backoff, per-service
   logs, whole-process-tree kill, and orphan cleanup after a force-stop.
 - **Terminal** with a real PTY (`script`), so bash line editing and colours work. The
@@ -51,8 +54,10 @@ and sideload it, or build it yourself.
 3. **Start server** — nginx serves `http://<phone-ip>:8080`, Node serves `:3000`.
 4. **Add runtimes** — Services → Runtimes for more PHP/Node versions, Go, SSH, Caddy, and
    databases.
-5. **Tunnel** — paste the token from Cloudflare Zero Trust and add a public hostname
-   pointing to `http://localhost:8080`.
+5. **Create a project** — Projects → New. Pick a runtime and port; the app writes the
+   starter files and generated server config.
+6. **Tunnel** — paste the token from Cloudflare Zero Trust and add a public hostname
+   pointing to `http://localhost:8080` or a project port.
 
 ## Build
 
@@ -82,6 +87,7 @@ are required for that.
 | [docs/android.md](docs/android.md) | Android limits, permissions, ports, battery |
 | [docs/terminal.md](docs/terminal.md) | PTY, keyboard layout, key row |
 | [docs/runtimes.md](docs/runtimes.md) | PHP, Node, Go, Python, Caddy, databases, SSH |
+| [docs/projects.md](docs/projects.md) | Project model, process modes, generated files |
 | [docs/tunnel.md](docs/tunnel.md) | Cloudflare Tunnel setup and security |
 | [docs/building.md](docs/building.md) | Build, sign, CI, project layout |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and fixes |
@@ -103,9 +109,10 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 │   ├── Metrics.kt           CPU/RAM/disk/network sampler
 │   ├── Settings.kt          non-secret preferences
 │   ├── RuntimeManager.kt    install and discover runtimes
+│   ├── ProjectManager.kt    project definitions and generated config
 │   └── ServerController.kt  state, stack install, supervisor
 ├── service/ServerService.kt foreground service + notification
-└── ui/                      Compose screens (Home, Services, Terminal, Tunnel, Settings)
+└── ui/                      Compose screens (Home, Services, Projects, Terminal, Tunnel, Settings)
 ```
 
 ## Limits (by design)

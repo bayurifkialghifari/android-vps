@@ -156,6 +156,7 @@ case "$KIND" in
 	php_fastcgi unix//run/php/php-fpm.sock
 	file_server
 }
+import /etc/caddy/conf.d/*.caddy
 EOF
         fi
         echo "Caddy $CADDY_VER installed"

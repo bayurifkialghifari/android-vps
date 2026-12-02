@@ -12,15 +12,18 @@
 - SSH server with a configurable port.
 - English documentation, CI, and tag releases.
 
-## v0.2.0 — projects
+## v0.2.0 — projects (shipped in Unreleased)
 
 - Project model: name, path, runtime, version, command, port, process mode.
-- Create from an existing directory or `git clone`.
+- Create from a starter app or `git clone`.
 - nginx/Caddy site generation and reload.
 - Start, stop, restart, and logs per project.
+- Edit name, version, mode, port, web root, and command in place; the old process stops
+  before the new one starts.
+- Custom commands with placeholders and runtime-aware `PATH`.
 - PM2 mode for Node, with a per-project interpreter.
 - Supervisor mode for workers and custom commands.
-- Laravel preset: public directory, PHP-FPM, queue worker.
+- Still planned: a one-click Laravel preset that creates the site and queue worker together.
 
 ## v0.3.0 — data and routing
 

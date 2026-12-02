@@ -99,7 +99,9 @@ the tracer is killed.
 
 At controller construction, `killOrphans()` scans `/proc`, finds every process with the
 app's uid except the current pid, and SIGKILLs it. A normal launch owns all of its
-processes, so any other same-uid process is a leftover from a force-stop.
+processes, so any other same-uid process is a leftover from a force-stop. proot tracees can
+hide their status; when `/proc/<pid>/status` is unreadable the sweep falls back to the
+command line and matches known guest programs.
 
 ## Services
 
@@ -111,6 +113,8 @@ processes, so any other same-uid process is a leftover from a force-stop.
 | `caddy` | Caddy installed and selected | `/usr/local/bin/caddy run --config /etc/caddy/Caddyfile` |
 | `php` | any PHP-FPM version | `/usr/sbin/php-fpm<ver> -F -R` |
 | `node` | `/root/app/server.js` | `/usr/local/bin/node /root/app/server.js` |
+| `project:<id>` | enabled direct/PM2 project | generated command with project env |
+| `supervisord` | any enabled worker | `/usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf` |
 | `mariadb` | mariadbd installed | `mariadbd --user=root ...` |
 | `ssh` | sshd installed and enabled | `/usr/sbin/sshd -D -p <port> ...` |
 | `tunnel` | token saved | `cloudflared tunnel --no-autoupdate run --token ...` |
@@ -128,7 +132,8 @@ the current default version before services start. Changing the default restarts
 
 Only one of nginx and Caddy runs at a time. Switching stops the old server, reconciles the
 service list, and starts the new one. Caddy's default Caddyfile uses `php_fastcgi` against
-the stable socket and `file_server`.
+the stable socket and `file_server`, then imports `/etc/caddy/conf.d/*.caddy` for project
+sites.
 
 ## Runtime manager
 
@@ -156,13 +161,38 @@ newest version it points at; the app only supervises the selected default.
 ### Node versions
 
 nvm installs into `/root/.nvm`. The first install also installs PM2 globally. Project
-definitions (planned) will call the versioned `node` binary directly, so one PM2 daemon can
-serve projects with different interpreters.
+definitions call the versioned `node` binary directly, so one PM2 daemon can serve projects
+with different interpreters.
 
 ### Go and Python
 
 Go uses official `go<version>.linux-arm64.tar.gz` archives in a GVM-style layout. Python
 uses uv's managed python-build-standalone builds and is optional.
+
+## Project manager
+
+`ProjectManager` owns project definitions and generated configuration, but not process
+supervision. Definitions are a JSON array in `files/projects.json`; generated files are
+written into the rootfs so the guest can read them.
+
+- **Site** projects (PHP, Static) get an nginx vhost and a Caddy site. The web server is
+  reloaded after the change; no restart is needed.
+- **Direct** projects (Node, Python, Go) become `project:<id>` service definitions. The
+  command runs through `/bin/sh -c` with the selected runtime first on `PATH`, and `PORT`
+  and `HOST` injected.
+- **PM2** projects write `ecosystem.config.js` and run `pm2-runtime start` under the
+  versioned Node interpreter.
+- **Supervisor** projects write a program block plus a launcher script. `supervisord` is a
+  normal service definition, so the app still owns the top of the tree.
+
+`ProjectChange` events trigger a reconcile: new services are added, removed ones are
+stopped, the web server is reloaded, and `supervisorctl update` is sent to a running
+supervisord. Enabling a project while the server is stopped starts the server.
+
+Editing a project stops the old process tree first, rewrites the generated files, and
+starts the new definition. Worker commands live in a launcher script that supervisor does
+not watch, so the app runs `supervisorctl restart avps-<slug>` after a worker edit instead
+of relying on `update`.
 
 ## Terminal
 
@@ -227,16 +257,17 @@ UI for hostname → local port.
 ## UI design
 
 - Dark, high-contrast palette: ink `#0B0C0E`, surface `#141619`, accent `#E3A455`.
-- Five tabs: Home, Services, Terminal, Tunnel, Settings.
+- Six tabs: Home, Services, Projects, Terminal, Tunnel, Settings.
 - Services has a segmented switch between supervised processes and runtimes.
+- Projects shows one card per project with status, path, port, and actions.
 - Status is always shown with a dot, a label, and a colour.
 - Destructive actions require confirmation.
 - Logs are monospace and capped so the UI stays responsive.
 
 ## Roadmap
 
-1. Project manager with per-project runtime, port, and process mode.
-2. PM2 and supervisor integration.
+1. ~~Project manager with per-project runtime, port, and process mode.~~
+2. ~~PM2 and supervisor integration.~~
 3. Named tunnels and routing UI.
 4. Database creation UI and health checks.
 5. Backup and restore of sites and databases.

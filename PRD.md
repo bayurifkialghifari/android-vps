@@ -84,14 +84,18 @@ target: install once, start services, add projects, and publish them.
 - OpenSSH: install, enable, set the port, and optionally allow password sign-in.
 - Supervisor: install for queue workers and other long-lived commands.
 
-### F5 — Project manager (planned)
+### F5 — Project manager
 
 - Create a project from a directory or a git URL.
 - Choose runtime and version, start command, port, and process mode (PM2, supervisor,
   or supervised process).
+- Edit every field in place; saving stops the old process and starts the new one.
+- Custom commands with `{port}`, `{host}`, `{webroot}`, and `PHP_BIN`, including
+  `npm run dev`, `pnpm run dev`, and `php artisan serve`.
 - Generate nginx/Caddy site configuration.
 - Start, stop, restart, and view logs per project.
-- Laravel preset: PHP-FPM site plus queue worker under supervisor.
+- Laravel preset: PHP-FPM site plus queue worker under supervisor (planned as a one-click
+  preset; both halves already work manually).
 
 ### F6 — Databases (planned polish)
 
@@ -156,9 +160,9 @@ target: install once, start services, add projects, and publish them.
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 0 | Terminal IME fix, metrics, docs, public repo, CI, v0.1.0 | In progress |
-| 1 | Runtime manager UI, PHP/Node/Go/Python, Caddy, SSH, databases | Mostly done |
-| 2 | Project manager, PM2, supervisor presets, per-project ports | Planned |
+| 0 | Terminal IME fix, metrics, docs, public repo, CI, v0.1.0 | Done |
+| 1 | Runtime manager UI, PHP/Node/Go/Python, Caddy, SSH, databases | Done |
+| 2 | Project manager, PM2, supervisor workers, per-project ports | Done |
 | 3 | Named tunnels, routing UI, health checks, monitoring polish | Planned |
 | 4 | Hardening, backup/restore, logs export, release signing | Planned |
 
