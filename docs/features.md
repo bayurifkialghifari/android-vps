@@ -12,6 +12,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Process-tree stop | Working | PPID scan via `/proc/<pid>/stat` |
 | Crash restart with backoff | Working | Six attempts, 1 s → 30 s |
 | Live CPU/RAM/storage/network | Working | 1 s sampling, 60 s CPU sparkline |
+| Base CLI tools | Working | `sudo`, `curl`, `wget`, `nano`, `git`, `unzip`, `zip`, `xz`, `procps` |
 | Terminal with a real PTY | Working | `script` + bash, ANSI stripped |
 | Terminal IME layout | Working | Keyboard sits above the input |
 | Full reset | Working | Deletes the rootfs and every project |

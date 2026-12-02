@@ -31,6 +31,12 @@
   copy connection URLs.
 - Still planned: a one-click Laravel preset that creates the site and queue worker together.
 
+## v0.2.1 — polish
+
+- Base CLI tools in the stack: `sudo`, `curl`, `wget`, `nano`, `git`, `unzip`, `zip`,
+  `xz`, `less`, and `procps`.
+- Screenshots of every main screen in the README.
+
 ## v0.3.0 — routing
 
 - Named Cloudflare Tunnel with local ingress.

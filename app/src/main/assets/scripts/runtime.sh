@@ -22,7 +22,7 @@ chmod +x /usr/sbin/policy-rc.d
 apt_prepare() {
   apt-get update
   apt-get install -y --no-install-recommends \
-    ca-certificates curl gnupg xz-utils tar unzip zip git procps nano less
+    sudo curl wget ca-certificates gnupg xz-utils tar unzip zip git procps nano less
 }
 
 case "$KIND" in

@@ -6,6 +6,20 @@ All notable changes to AndroidVPS are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+### Added
+
+- Base CLI tools in the stack: `sudo`, `curl`, `wget`, `nano`, `git`, `unzip`, `zip`,
+  `xz`, `less`, and `procps`.
+- Screenshots of every main screen in `README.md`.
+
+### Changed
+
+- App version is now 0.2.1 (versionCode 3).
+
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - Runtime manager UI with install, remove, and default selection.
@@ -86,5 +100,7 @@ All notable changes to AndroidVPS are documented here. The format follows
 - Diagnostics export.
 - GPL-3.0 license and third-party notices.
 
-[Unreleased]: https://github.com/bayurifkialghifari/android-vps/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bayurifkialghifari/android-vps/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/bayurifkialghifari/android-vps/releases/tag/v0.2.1
+[0.2.0]: https://github.com/bayurifkialghifari/android-vps/releases/tag/v0.2.0
 [0.1.0]: https://github.com/bayurifkialghifari/android-vps/releases/tag/v0.1.0

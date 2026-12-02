@@ -20,6 +20,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 ## What works
 
 - **Debian 12 arm64** downloaded once, unpacked into app storage, run with proot.
+- **Base CLI tools**: `sudo`, `curl`, `wget`, `nano`, `git`, `unzip`, `zip`, `xz`,
+  `less`, and `procps`, so you can install and manage custom apps from the terminal.
 - **Stack installer**: nginx, PHP 8.2 + SQLite, Node.js, SQLite CLI, optional MariaDB.
 - **Runtime manager**: add and remove PHP 8.1–8.6, Node 18–24, Go, optional Python,
   Caddy, MariaDB, PostgreSQL, OpenSSH, and Supervisor.
@@ -136,6 +138,20 @@ app/src/main/java/com/karuhundeveloper/androidvps/
   `adb shell device_config put activity_manager max_phantom_processes 2147483647`
 - **Battery optimisation** must be disabled for reliable background operation.
 - **The phone is not a production server.** No SLA, no backups, no battery redundancy.
+
+## Screenshots
+
+| Home | Projects |
+| --- | --- |
+| <img src="docs/screenshots/home.png" width="320" alt="Home screen with CPU, RAM, storage and network metrics"> | <img src="docs/screenshots/projects.png" width="320" alt="Project cards with health checks"> |
+| **Services** | **Runtimes** |
+| <img src="docs/screenshots/services.png" width="320" alt="Supervised processes"> | <img src="docs/screenshots/runtimes.png" width="320" alt="PHP and Node runtime versions"> |
+| **Databases** | **Terminal** |
+| <img src="docs/screenshots/databases.png" width="320" alt="MariaDB database manager"> | <img src="docs/screenshots/terminal.png" width="320" alt="Terminal with sudo and php -v"> |
+| **Cloudflare Tunnel** | **Settings** |
+| <img src="docs/screenshots/tunnel.png" width="320" alt="Cloudflare Tunnel token mode"> | <img src="docs/screenshots/settings.png" width="320" alt="Settings with update checks and changelog"> |
+
+Screenshots are from a Lenovo TB320FC running Android 15.
 
 ## License
 
