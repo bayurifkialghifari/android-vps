@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +6,25 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// CI passes signing values as environment variables. Local builds can use the
+// gitignored keystore.properties file described in docs/building.md.
+val localSigning = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(env: String, property: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() }
+        ?: localSigning.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val releaseStore = signingValue("ANDROIDVPS_KEYSTORE", "storeFile")
+val releaseStorePassword = signingValue("ANDROIDVPS_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingValue("ANDROIDVPS_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("ANDROIDVPS_KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning =
+    releaseStore != null && releaseStorePassword != null &&
+        releaseKeyAlias != null && releaseKeyPassword != null
 
 android {
     namespace = "com.karuhundeveloper.androidvps"
@@ -14,27 +34,28 @@ android {
         applicationId = "com.karuhundeveloper.androidvps"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.5.0"
+        versionCode = 9
+        versionName = "0.6.0"
     }
 
-    val releaseStore = System.getenv("ANDROIDVPS_KEYSTORE")
-    if (!releaseStore.isNullOrBlank()) {
+    if (hasReleaseSigning) {
         signingConfigs {
             create("release") {
-                storeFile = file(releaseStore)
-                storePassword = System.getenv("ANDROIDVPS_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROIDVPS_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROIDVPS_KEY_PASSWORD")
+                storeFile = rootProject.file(releaseStore!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
+    } else if (releaseStore != null) {
+        logger.warn("Release signing is incomplete; check keystore.properties.")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (!releaseStore.isNullOrBlank()) {
+            if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

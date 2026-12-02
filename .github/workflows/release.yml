@@ -86,6 +86,12 @@ jobs:
           ANDROIDVPS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: Verify signed APK
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs \
+            app/build/outputs/apk/release/app-release.apk
+
       - name: Build debug fallback
         if: steps.signing.outputs.enabled == 'false'
         run: ./gradlew assembleDebug --no-daemon --stacktrace

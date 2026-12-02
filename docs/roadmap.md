@@ -72,12 +72,22 @@
 - Signed release pipeline deferred until a release keystore is available; v0.5.0 ships
   debug-signed like previous versions.
 
-## Next — v0.6.0 ideas
+## v0.6.0 — signed releases
 
-- Signed release pipeline with the keystore secrets enabled, accepting the one-time
-  uninstall/reinstall when the signature changes.
-- Continued device testing across Android versions and low-memory devices.
+- Release keystore generated and stored outside the repository; its values are configured
+  as GitHub Actions secrets.
+- Tag releases now publish `androidvps-v<version>.apk`, signed with a dedicated 4096-bit
+  RSA key, instead of a debug-signed fallback.
+- Local `assembleRelease` builds read the gitignored `keystore.properties`, with the same
+  certificate as CI.
+- Existing debug-signed installs must be backed up and uninstalled once before installing
+  v0.6.0.
+
+## Next — v0.7.0 ideas
+
+- Low-memory device testing and tuning (one database at a time, smaller defaults).
 - Localization once the English strings are extracted.
+- Continued device testing across Android versions.
 
 ## Ideas, not commitments
 

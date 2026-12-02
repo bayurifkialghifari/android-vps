@@ -4,6 +4,30 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- **Signed release APK.** The release workflow now decodes the release keystore from
+  GitHub secrets and builds `androidvps-v<version>.apk` with a dedicated 4096-bit RSA key
+  instead of publishing a debug-signed fallback.
+- Local release builds read the gitignored `keystore.properties`, so
+  `./gradlew assembleRelease` produces the same signed APK outside CI.
+- The signing certificate SHA-256 fingerprint is
+  `2F:7D:A9:80:3A:74:D9:88:C6:4B:51:F5:EF:44:92:6F:0C:EB:99:F0:C8:E8:1B:E8:66:47:09:38:5F:0E:E7:BD`.
+
+### Changed
+
+- App version is now 0.6.0 (versionCode 9).
+
+### Notes
+
+- This is the first signed build. Installs from v0.5.0 or older are debug-signed, so they
+  cannot be upgraded in place. Export diagnostics and a project backup, uninstall the old
+  app, then install v0.6.0. Uninstalling deletes Debian, projects, and databases.
+- Back up `keystore/release.jks` and `keystore.properties` somewhere safe. Losing them
+  prevents future updates to the installed app.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

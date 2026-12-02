@@ -51,8 +51,10 @@ Then:
 ./gradlew assembleRelease
 ```
 
-The current `build.gradle.kts` does not yet read `keystore.properties`; the release
-workflow signs with Gradle properties. See `.github/workflows/release.yml`.
+`app/build.gradle.kts` reads `keystore.properties` from the project root. If any of the
+four values are missing, the release build is unsigned. CI uses the same values passed as
+`ANDROIDVPS_*` environment variables, so the local and CI APKs use the same certificate.
+See `.github/workflows/release.yml`.
 
 ## Native binaries
 
@@ -88,13 +90,14 @@ it as an artifact.
 | `KEY_ALIAS` | Key alias |
 | `KEY_PASSWORD` | Key password |
 
-Generate a keystore:
+Generate a keystore (PKCS#12 uses the same password for the store and the key):
 
 ```bash
 keytool -genkeypair -v \
   -keystore keystore/release.jks \
   -alias androidvps \
-  -keyalg RSA -keysize 2048 -validity 10000 \
+  -keyalg RSA -keysize 4096 -validity 10000 \
+  -storetype PKCS12 -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD" \
   -dname "CN=AndroidVPS, OU=Mobile, O=Karuhun Developer, L=Jakarta, C=ID"
 ```
 
@@ -110,6 +113,20 @@ gh secret set KEY_PASSWORD
 
 Keep the keystore and passwords somewhere safe. Losing them means future releases cannot
 update an installed app.
+
+Verify a signed APK:
+
+```bash
+# Linux or macOS
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs \
+  app/build/outputs/apk/release/app-release.apk
+
+# Windows
+& "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --print-certs `
+  app\build\outputs\apk\release\app-release.apk
+```
+
+Changing the signing key forces every installed user to uninstall the old app first.
 
 ## Project layout
 

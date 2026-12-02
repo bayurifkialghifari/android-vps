@@ -181,7 +181,7 @@ target: install once, start services, add projects, and publish them.
 | 4 | Disk usage, log rotation, manifest, backup/restore, SSH key fix | Done |
 | 5 | Scheduled jobs with cron, per-job logs | Done |
 | 6 | PostgreSQL supervision, accessibility pass | Done |
-| 7 | Signed releases | Deferred until a release keystore is available |
+| 7 | Signed releases with a dedicated keystore | Done |
 
 ## Open questions
 

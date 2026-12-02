@@ -144,8 +144,11 @@ psql -h 127.0.0.1 -U avps -d postgres
 ## The in-app update does not install
 
 - Allow **Install unknown apps** for AndroidVPS when prompted.
-- A release APK must be signed with the same key as the installed app. Debug builds from
-  CI only upgrade other builds produced by the same workflow.
+- Releases from v0.6.0 onwards are signed with the AndroidVPS release key. They upgrade each
+  other, but not the debug-signed v0.5.0 build. Export a project backup, uninstall the old
+  app, and install v0.6.0 once.
+- If the installer reports a signature mismatch, the installed app came from a different
+  key. Uninstalling deletes Debian, projects, and databases, so back up first.
 - If the download stops, check storage space and retry.
 - The checksum is verified when GitHub provides a SHA-256 digest; a mismatch deletes the
   partial file.

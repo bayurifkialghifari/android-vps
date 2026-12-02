@@ -97,7 +97,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | --- | --- | --- |
 | English documentation | Working | `docs/` and top-level design docs |
 | GitHub Actions CI | Working | Debug APK on push/PR |
-| Tag releases | Working | Signed release when secrets exist |
+| Tag releases | Working | Signed APK with the dedicated release key |
 | In-app update check | Working | GitHub Releases API, APK download and installer |
 | Changelog viewer | Working | Fetched from GitHub, bundled fallback |
 | Diagnostics export | Working | Share activity and service logs |
