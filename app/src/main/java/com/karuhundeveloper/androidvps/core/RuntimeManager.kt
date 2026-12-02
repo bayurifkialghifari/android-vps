@@ -57,6 +57,9 @@ class RuntimeManager(
     /** Called after a default version changes so running services can be restarted. */
     var onDefaultChanged: ((RuntimeKind) -> Unit)? = null
 
+    /** Called after any successful install or removal so the service list can be rebuilt. */
+    var onChanged: (() -> Unit)? = null
+
     init {
         refresh()
     }
@@ -123,6 +126,7 @@ class RuntimeManager(
                 }
             }
             append(if (ok) "${labelOf(kind, version)} ready." else "Install failed. Check the log above.")
+            if (ok) onChanged?.invoke()
             _busy.value = null
             refresh()
         }
@@ -139,6 +143,7 @@ class RuntimeManager(
                 prefs.edit().remove("default_${kind.key}").apply()
             }
             append(if (ok) "Removed." else "Remove failed.")
+            if (ok) onChanged?.invoke()
             _busy.value = null
             refresh()
         }

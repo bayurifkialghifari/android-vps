@@ -97,12 +97,14 @@ target: install once, start services, add projects, and publish them.
 - Laravel preset: PHP-FPM site plus queue worker under supervisor (planned as a one-click
   preset; both halves already work manually).
 
-### F6 — Databases (planned polish)
+### F6 — Databases
 
-- Create databases and users from the app.
+- Create and drop databases and users from the app.
 - Show connection details and a copy button.
 - Bind to `127.0.0.1` by default.
 - Never expose a database port through the tunnel by accident.
+- Bootstrap a local admin account because Debian's `unix_socket` root login cannot work
+  through proot's uid mapping.
 
 ### F7 — SSH
 
@@ -134,6 +136,15 @@ target: install once, start services, add projects, and publish them.
 - Extra keys: Ctrl-C, Tab, Esc, arrows, Clear.
 - Command history via the shell itself.
 
+### F11 — Updates
+
+- Check the project's public GitHub Releases for a newer version.
+- Download the APK with progress, verify its SHA-256 when GitHub provides a digest, and
+  hand it to the system installer.
+- Show the changelog from GitHub with a bundled offline fallback.
+- Never download an APK from an untrusted host: releases and assets must come from
+  `github.com/bayurifkialghifari/android-vps`.
+
 ## Non-functional requirements
 
 - **Startup:** app opens to a usable screen in under two seconds after the rootfs exists.
@@ -163,7 +174,7 @@ target: install once, start services, add projects, and publish them.
 | 0 | Terminal IME fix, metrics, docs, public repo, CI, v0.1.0 | Done |
 | 1 | Runtime manager UI, PHP/Node/Go/Python, Caddy, SSH, databases | Done |
 | 2 | Project manager, PM2, supervisor workers, per-project ports | Done |
-| 3 | Named tunnels, routing UI, health checks, monitoring polish | Planned |
+| 3 | Named tunnels, routing UI, health checks, monitoring polish | In progress |
 | 4 | Hardening, backup/restore, logs export, release signing | Planned |
 
 ## Open questions

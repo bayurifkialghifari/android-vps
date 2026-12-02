@@ -12,7 +12,7 @@
 - SSH server with a configurable port.
 - English documentation, CI, and tag releases.
 
-## v0.2.0 — projects (shipped in Unreleased)
+## v0.2.0 — projects and updates
 
 - Project model: name, path, runtime, version, command, port, process mode.
 - Create from a starter app or `git clone`.
@@ -23,15 +23,20 @@
 - Custom commands with placeholders and runtime-aware `PATH`.
 - PM2 mode for Node, with a per-project interpreter.
 - Supervisor mode for workers and custom commands.
+- HTTP health checks on project cards, with status code and latency.
+- In-app update check against GitHub Releases: download the APK, verify its SHA-256, and
+  hand it to the system installer.
+- Changelog viewer in Settings, fetched from GitHub with a bundled offline fallback.
+- MariaDB database manager: create and drop databases and users, generate passwords, and
+  copy connection URLs.
 - Still planned: a one-click Laravel preset that creates the site and queue worker together.
 
-## v0.3.0 — data and routing
+## v0.3.0 — routing
 
-- Database creation UI for MariaDB.
-- Connection details with copy.
 - Named Cloudflare Tunnel with local ingress.
 - Hostname → port routing UI.
-- HTTP health checks and status badges.
+- Tunnel route validation and a test button.
+- Multiple public hostnames per project.
 
 ## v0.4.0 — operations
 
@@ -45,7 +50,7 @@
 
 - PostgreSQL supervised under a fake non-root uid.
 - MySQL 8 evaluation.
-- Signed release pipeline and update checks.
+- Signed release pipeline with the keystore secrets enabled.
 - More device testing.
 - Accessibility and localization pass.
 

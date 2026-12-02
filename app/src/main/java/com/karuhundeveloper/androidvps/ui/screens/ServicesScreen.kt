@@ -78,12 +78,12 @@ fun ServicesScreen(state: ServerState, controller: ServerController) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             ScreenTitle("Services", "Supervised processes and switchable language runtimes.")
             Spacer(Modifier.height(14.dp))
-            SegmentedRow(listOf("Processes", "Runtimes"), mode) { mode = it }
+            SegmentedRow(listOf("Processes", "Runtimes", "Databases"), mode) { mode = it }
         }
-        if (mode == 0) {
-            ServicesList(state, controller)
-        } else {
-            RuntimesList(controller)
+        when (mode) {
+            0 -> ServicesList(state, controller)
+            1 -> RuntimesList(controller)
+            else -> DatabasesList(state, controller)
         }
     }
 }
@@ -372,6 +372,18 @@ private fun RuntimeCard(
                 color = Accent,
                 trackColor = TextSecondary.copy(alpha = 0.15f),
             )
+        }
+    }
+}
+
+@Composable
+private fun DatabasesList(state: ServerState, controller: ServerController) {
+    LazyColumn(
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            DatabasesSection(state, controller)
         }
     }
 }

@@ -74,6 +74,8 @@ class ServerController(private val ctx: Context) {
     val settings = Settings(ctx)
     val runtimes = RuntimeManager(ctx, paths, proot, rootfs)
     val projects = ProjectManager(ctx, paths, proot, runtimes, rootfs)
+    val databases = DatabaseManager(ctx, paths, proot)
+    val health = HealthMonitor(projects)
     val metrics = MetricsSampler(paths) { serverRootPids() }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -119,7 +121,12 @@ class ServerController(private val ctx: Context) {
         }
         projects.onChanged = { change, id -> handleProjectChange(change, id) }
         projects.onStopService = { id -> stopService(id) }
+        runtimes.onChanged = {
+            reconcile()
+            scope.launch { databases.refresh() }
+        }
         metrics.start(scope)
+        health.start(scope) { _state.value.running }
         killOrphans()
         reconcile()
     }
@@ -309,6 +316,7 @@ class ServerController(private val ctx: Context) {
 
     fun stopAll() {
         for (runner in runners.values.toList()) runner.stop()
+        health.clear()
         _state.update { it.copy(running = false) }
         ServerService.stop(ctx)
         logActivity("Server stopped")

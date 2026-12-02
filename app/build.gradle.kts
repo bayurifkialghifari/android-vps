@@ -14,8 +14,8 @@ android {
         applicationId = "com.karuhundeveloper.androidvps"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     val releaseStore = System.getenv("ANDROIDVPS_KEYSTORE")
@@ -45,6 +45,8 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/assets"))
+
     packaging {
         jniLibs {
             // proot and cloudflared are executables named lib*.so. They must be extracted
@@ -68,6 +70,13 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+val copyChangelog = tasks.register<Copy>("copyChangelog") {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.buildDirectory.dir("generated/assets"))
+}
+
+tasks.named("preBuild").configure { dependsOn(copyChangelog) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")

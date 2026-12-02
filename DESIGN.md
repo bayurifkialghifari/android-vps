@@ -232,6 +232,32 @@ configured in the Cloudflare dashboard and point at `http://localhost:<port>`.
 A named-tunnel mode is planned: credentials JSON, local `config.yml` ingress rules, and a
 UI for hostname → local port.
 
+## Updates
+
+`Updater` reads `https://api.github.com/repos/bayurifkialghifari/android-vps/releases`.
+Only non-prerelease releases with an APK asset are offered. The APK is downloaded into the
+app cache, its size is checked, and the SHA-256 digest GitHub reports for the asset is
+verified before the system installer is opened. A release APK must be signed with the same
+key as the installed app; otherwise Android rejects the upgrade. When the keystore secrets
+are absent the release workflow publishes a debug APK, which only upgrades builds from the
+same workflow.
+
+The changelog is fetched from `raw.githubusercontent.com` and cached. If the network is
+unavailable the app falls back to the last cached copy or the `CHANGELOG.md` bundled at
+build time.
+
+## Databases
+
+`DatabaseManager` talks to MariaDB through `mariadb --defaults-extra-file` using an `avps`
+admin account created at install time. Debian's `unix_socket` root login cannot work
+because the kernel reports the Android app uid to the server, while proot reports uid 0
+inside the guest. The admin password is random, written to
+`/root/.avps/mariadb.cnf` with mode 600, and never leaves the guest.
+
+Databases and app users are created with `utf8mb4`. Passwords for app users are stored in
+EncryptedSharedPreferences so the UI can show and copy the connection URL. Dropping a
+database also drops its app user. Port 3306 is never added to a tunnel route automatically.
+
 ## Security model
 
 - No root, no `su`, no system-wide changes.
@@ -258,8 +284,9 @@ UI for hostname → local port.
 
 - Dark, high-contrast palette: ink `#0B0C0E`, surface `#141619`, accent `#E3A455`.
 - Six tabs: Home, Services, Projects, Terminal, Tunnel, Settings.
-- Services has a segmented switch between supervised processes and runtimes.
-- Projects shows one card per project with status, path, port, and actions.
+- Services has a segmented switch between supervised processes, runtimes, and databases.
+- Projects shows one card per project with status, path, port, health, and actions.
+- Settings includes update checks and a changelog viewer backed by GitHub Releases.
 - Status is always shown with a dot, a label, and a colour.
 - Destructive actions require confirmation.
 - Logs are monospace and capped so the UI stays responsive.
@@ -268,7 +295,8 @@ UI for hostname → local port.
 
 1. ~~Project manager with per-project runtime, port, and process mode.~~
 2. ~~PM2 and supervisor integration.~~
-3. Named tunnels and routing UI.
-4. Database creation UI and health checks.
-5. Backup and restore of sites and databases.
-6. Signed release pipeline and automatic updates.
+3. ~~Database creation UI and health checks.~~
+4. ~~In-app update checks and changelog viewer.~~
+5. Named tunnels and routing UI.
+6. Backup and restore of sites and databases.
+7. Signed release pipeline with the keystore secrets enabled.

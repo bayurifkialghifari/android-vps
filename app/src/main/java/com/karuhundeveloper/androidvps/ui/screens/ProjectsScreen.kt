@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.core.Project
+import com.karuhundeveloper.androidvps.core.ProjectHealth
 import com.karuhundeveloper.androidvps.core.ProjectMode
 import com.karuhundeveloper.androidvps.core.ProjectRuntime
 import com.karuhundeveloper.androidvps.core.ServerController
@@ -70,6 +71,7 @@ import com.karuhundeveloper.androidvps.ui.theme.Danger
 import com.karuhundeveloper.androidvps.ui.theme.Line
 import com.karuhundeveloper.androidvps.ui.theme.Surface
 import com.karuhundeveloper.androidvps.ui.theme.SurfaceRaised
+import com.karuhundeveloper.androidvps.ui.theme.Success
 import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
 
@@ -78,6 +80,7 @@ fun ProjectsScreen(state: ServerState, controller: ServerController) {
     val projects by controller.projects.state.collectAsStateWithLifecycle()
     val busy by controller.projects.busy.collectAsStateWithLifecycle()
     val operationLog by controller.projects.log.collectAsStateWithLifecycle()
+    val health by controller.health.state.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Project?>(null) }
     var removeTarget by remember { mutableStateOf<Project?>(null) }
@@ -143,6 +146,7 @@ fun ProjectsScreen(state: ServerState, controller: ServerController) {
                     project = project,
                     state = state,
                     controller = controller,
+                    health = health[project.id],
                     expanded = expanded == project.id,
                     logs = if (project.hasProcess) {
                         state.services.firstOrNull { it.id == project.serviceId }?.logs.orEmpty()
@@ -233,6 +237,7 @@ private fun ProjectCard(
     project: Project,
     state: ServerState,
     controller: ServerController,
+    health: ProjectHealth?,
     expanded: Boolean,
     logs: List<String>,
     onToggleLogs: () -> Unit,
@@ -294,6 +299,22 @@ private fun ProjectCard(
                 Icon(Icons.Outlined.OpenInNew, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("http://$host:${project.port}", color = Accent)
+            }
+            health?.let { probe ->
+                val color = when (probe.up) {
+                    true -> Success
+                    false -> Danger
+                    null -> TextSecondary
+                }
+                Text(
+                    when {
+                        probe.up == true -> "Healthy · HTTP ${probe.code} · ${probe.latencyMs} ms"
+                        probe.up == false -> "No response on port ${project.port}"
+                        else -> "Checking…"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = color,
+                )
             }
         }
 

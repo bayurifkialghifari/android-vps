@@ -29,7 +29,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Go via official tarball | Working | GVM-style directory |
 | Python via uv | Working | Optional, per-project interpreters |
 | Caddy as an alternative | Beta | Install and switch in Settings |
-| MariaDB | Beta | `innodb_use_native_aio=0`, loopback only |
+| MariaDB | Working | `innodb_use_native_aio=0`, loopback only, local admin bootstrap |
 | PostgreSQL | Beta | Installed, not supervised (root restriction) |
 | Supervisor | Working | For queue workers and long-lived commands |
 | SSH server | Working | Configurable port, key auth default |
@@ -50,6 +50,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Runtime install progress | Working | Scrolls to the live apt log and highlights the running install |
 | Git clone | Working | Depth-1 clone into the project folder |
 | Automatic port allocation | Working | Starts at 8081; reserved ports skipped |
+| HTTP health checks | Working | Status code and latency on each running project card |
 | Laravel one-click preset | Planned | PHP site plus queue worker in one step |
 
 ## Tunnel and networking
@@ -60,16 +61,16 @@ Status legend: **Working** · **Beta** · **Planned**
 | Connection state parsing | Working | Registered / terminated / failed |
 | Named tunnel with credentials | Planned | Local ingress config |
 | Routing UI | Planned | Hostname → local port |
-| Health checks | Planned | HTTP probe per project |
+| Health checks | Working | HTTP probe every 12 s; shown on project cards |
 
 ## Databases
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Install MariaDB | Beta | Optional during stack install |
+| Install MariaDB | Working | Optional during stack install |
 | Install PostgreSQL | Beta | Not auto-started |
-| Create database/user | Planned | From the app |
-| Connection details + copy | Planned | Loopback by default |
+| Create database/user | Working | Services → Databases |
+| Connection details + copy | Working | Generated password, loopback by default |
 | Backup/restore | Planned | Dump to app storage |
 
 ## Developer experience
@@ -79,6 +80,8 @@ Status legend: **Working** · **Beta** · **Planned**
 | English documentation | Working | `docs/` and top-level design docs |
 | GitHub Actions CI | Working | Debug APK on push/PR |
 | Tag releases | Working | Signed release when secrets exist |
+| In-app update check | Working | GitHub Releases API, APK download and installer |
+| Changelog viewer | Working | Fetched from GitHub, bundled fallback |
 | Diagnostics export | Working | Share activity and service logs |
 | Crash reporting | Not planned | No telemetry by design |
 

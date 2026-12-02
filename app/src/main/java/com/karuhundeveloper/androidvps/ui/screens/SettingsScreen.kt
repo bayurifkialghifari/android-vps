@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -35,8 +38,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +54,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.BuildConfig
+import com.karuhundeveloper.androidvps.core.AppRelease
 import com.karuhundeveloper.androidvps.core.Rootfs
 import com.karuhundeveloper.androidvps.core.RuntimeKind
 import com.karuhundeveloper.androidvps.core.ServerController
 import com.karuhundeveloper.androidvps.core.ServerState
+import com.karuhundeveloper.androidvps.core.Updater
 import com.karuhundeveloper.androidvps.ui.Panel
 import com.karuhundeveloper.androidvps.ui.ScreenTitle
 import com.karuhundeveloper.androidvps.ui.SectionHeader
@@ -63,6 +70,7 @@ import com.karuhundeveloper.androidvps.ui.theme.Line
 import com.karuhundeveloper.androidvps.ui.theme.SurfaceRaised
 import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 private const val PHANTOM_COMMAND =
     "adb shell device_config put activity_manager max_phantom_processes 2147483647"
@@ -79,6 +87,59 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
     val sshInstalled = runtimes.any { it.kind == RuntimeKind.SSH }
     val caddyInstalled = runtimes.any { it.kind == RuntimeKind.CADDY }
     var portText by remember(state.sshPort) { mutableStateOf(state.sshPort.toString()) }
+
+    val updater = remember { Updater(context) }
+    val scope = rememberCoroutineScope()
+    var releases by remember { mutableStateOf(updater.cachedReleases()) }
+    var checking by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var showChangelog by remember { mutableStateOf(false) }
+    var changelog by remember { mutableStateOf(updater.cachedChangelog()) }
+    var changelogLoading by remember { mutableStateOf(false) }
+    val latest = releases.firstOrNull { !it.prerelease && it.apk != null }
+    val hasUpdate = latest?.let { updater.isNewer(it.tag) } == true
+
+    fun checkForUpdates() {
+        if (checking) return
+        checking = true
+        updateError = null
+        scope.launch {
+            runCatching { updater.releases() }
+                .onSuccess { releases = it }
+                .onFailure { updateError = it.message ?: "Could not reach GitHub." }
+            checking = false
+        }
+    }
+
+    fun downloadAndInstall(release: AppRelease) {
+        if (downloading) return
+        if (!updater.canInstallPackages()) {
+            updateError = "Allow this app to install unknown apps, then tap again."
+            updater.requestInstallPermission()
+            return
+        }
+        downloading = true
+        progress = 0f
+        updateError = null
+        scope.launch {
+            runCatching { updater.download(release) { value -> progress = value } }
+                .onSuccess { apk -> runCatching { updater.install(apk) } }
+                .onFailure { updateError = it.message ?: "Download failed." }
+            downloading = false
+        }
+    }
+
+    fun openChangelog() {
+        showChangelog = true
+        if (changelogLoading) return
+        changelogLoading = true
+        scope.launch {
+            changelog = updater.changelog()
+            changelogLoading = false
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         ignoring = power.isIgnoringBatteryOptimizations(context.packageName)
@@ -340,6 +401,102 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
             }
         }
 
+        SectionHeader("Updates")
+        Panel {
+            Text(
+                "AndroidVPS ${updater.currentVersion}",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                when {
+                    checking -> "Checking GitHub releases…"
+                    updateError != null -> updateError!!
+                    latest == null -> "No release found yet."
+                    hasUpdate -> "${latest.name} is available. You have ${updater.currentVersion}."
+                    else -> "You are on the latest release."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (updateError != null) Danger else TextSecondary,
+            )
+            if (hasUpdate && latest != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    buildString {
+                        append(latest.tag)
+                        latest.apk?.size?.takeIf { it > 0 }?.let {
+                            append(" · ")
+                            append("%.1f MB".format(it / 1024.0 / 1024.0))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+            }
+            if (downloading) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Accent,
+                    trackColor = TextSecondary.copy(alpha = 0.15f),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Downloading ${(progress * 100).toInt()}%…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { checkForUpdates() },
+                enabled = !checking && !downloading,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SurfaceRaised, contentColor = Accent),
+            ) {
+                Text(if (checking) "Checking…" else "Check for updates")
+            }
+            if (hasUpdate && latest != null) {
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { downloadAndInstall(latest) },
+                    enabled = !downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = AccentInk),
+                ) {
+                    Text(if (downloading) "Downloading…" else "Download and install")
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { openChangelog() }) {
+                    Text("Changelog", color = Accent)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(
+                                        latest?.let {
+                                            "https://github.com/bayurifkialghifari/android-vps/releases/tag/${it.tag}"
+                                        } ?: "https://github.com/bayurifkialghifari/android-vps/releases",
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    Text("GitHub", color = TextSecondary)
+                }
+            }
+        }
+
         SectionHeader("About")
         Panel {
             Text("AndroidVPS ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
@@ -369,6 +526,43 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
             dismissButton = {
                 TextButton(onClick = { confirmReset = false }) {
                     Text("Cancel", color = TextSecondary)
+                }
+            },
+            containerColor = SurfaceRaised,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+        )
+    }
+
+    if (showChangelog) {
+        AlertDialog(
+            onDismissRequest = { showChangelog = false },
+            title = { Text("Changelog") },
+            text = {
+                Column {
+                    if (changelogLoading) {
+                        Text(
+                            "Fetching the latest changelog…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    SelectionContainer {
+                        Text(
+                            changelog.ifBlank { "No changelog yet." },
+                            modifier = Modifier
+                                .heightIn(max = 460.dp)
+                                .verticalScroll(rememberScrollState()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showChangelog = false }) {
+                    Text("Close", color = Accent)
                 }
             },
             containerColor = SurfaceRaised,

@@ -33,6 +33,11 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
   count, and a 60-second CPU sparkline.
 - **SSH server** with a configurable port, key auth by default, optional password auth.
 - **Cloudflare Tunnel** in token mode. Paste the token; routes stay in the dashboard.
+- **Databases**: create MariaDB databases and users, copy connection URLs, and drop them
+  again from Services → Databases.
+- **Health checks**: running projects show an HTTP status code and latency.
+- **In-app updates**: check GitHub Releases, download the APK, verify its checksum, and
+  open the system installer. Settings also shows the changelog.
 - **Battery/Wi-Fi locks** so the server keeps running with the screen off.
 
 ## Requirements
@@ -110,6 +115,9 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 │   ├── Settings.kt          non-secret preferences
 │   ├── RuntimeManager.kt    install and discover runtimes
 │   ├── ProjectManager.kt    project definitions and generated config
+│   ├── DatabaseManager.kt   MariaDB databases, users, and credentials
+│   ├── HealthMonitor.kt     HTTP probes for running projects
+│   ├── Updater.kt           GitHub release check, APK download, changelog
 │   └── ServerController.kt  state, stack install, supervisor
 ├── service/ServerService.kt foreground service + notification
 └── ui/                      Compose screens (Home, Services, Projects, Terminal, Tunnel, Settings)

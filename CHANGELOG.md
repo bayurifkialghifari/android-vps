@@ -33,6 +33,14 @@ All notable changes to AndroidVPS are documented here. The format follows
 - PHP 8.5 and 8.6 in the version catalog.
 - Depth-1 `git clone` into a new project folder.
 - Six-tab layout with a dedicated Projects screen.
+- In-app update check against GitHub Releases, with APK size, progress, SHA-256
+  verification, and a system installer hand-off.
+- Changelog viewer in Settings, fetched from GitHub with a bundled offline fallback.
+- MariaDB database manager: create and drop databases and app users, generate passwords,
+  and copy connection URLs.
+- HTTP health probes on project cards, showing the status code and latency.
+- MariaDB local admin bootstrap, because Debian's `unix_socket` root login cannot work
+  through proot's uid mapping.
 - English product, design, Android, terminal, runtime, project, tunnel, build, and
   troubleshooting documentation.
 - GitHub Actions CI and tag-release workflows.
@@ -45,6 +53,10 @@ All notable changes to AndroidVPS are documented here. The format follows
 - The terminal hides the bottom navigation bar while the keyboard is open.
 - The terminal input uses a single `imePadding()` and brings itself into view on focus.
 - The About screen now states the correct proot license (GPL-2.0-or-later).
+- Services now has Processes, Runtimes, and Databases segments.
+- Removing MariaDB or PostgreSQL no longer runs `apt-get autoremove`, which could delete
+  unrelated packages such as PHP extensions.
+- App version is now 0.2.0 (versionCode 2).
 
 ### Fixed
 
@@ -57,6 +69,8 @@ All notable changes to AndroidVPS are documented here. The format follows
 - PHP-FPM refusing to start as root.
 - CPU and network metrics being unavailable because Android blocks `/proc/stat` and
   `/proc/net/dev`.
+- MariaDB `Access denied for user 'root'@'localhost'` under proot.
+- MariaDB installs not appearing in Services until the app restarted.
 
 ## [0.1.0] - 2026-12-02
 

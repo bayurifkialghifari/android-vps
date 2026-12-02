@@ -183,11 +183,47 @@ bind-address = 127.0.0.1
 innodb_use_native_aio = 0
 skip-name-resolve
 EOF
+        # proot reports uid 0 through getuid(), but the kernel's SO_PEERCRED still
+        # reports the Android app uid, so Debian's unix_socket root login cannot work.
+        # Create a local admin user and keep its credentials in a root-only defaults file.
+        mkdir -p /root/.avps
+        if [ ! -f /root/.avps/mariadb.cnf ]; then
+          PASS=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
+          rm -f /run/mysqld/bootstrap.sock
+          pkill -f 'mariadbd.*bootstrap.sock' 2>/dev/null || true
+          /usr/sbin/mariadbd --user=root --datadir=/var/lib/mysql \
+            --socket=/run/mysqld/bootstrap.sock --skip-networking --skip-grant-tables \
+            --innodb-use-native-aio=0 >/tmp/mariadb-bootstrap.log 2>&1 &
+          BOOT_PID=$!
+          trap 'kill "$BOOT_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            [ -S /run/mysqld/bootstrap.sock ] && break
+            sleep 1
+          done
+          /usr/bin/mariadb --no-defaults --socket=/run/mysqld/bootstrap.sock -uroot <<SQL
+FLUSH PRIVILEGES;
+DROP USER IF EXISTS 'avps'@'localhost';
+CREATE USER 'avps'@'localhost' IDENTIFIED BY '$PASS';
+GRANT ALL PRIVILEGES ON *.* TO 'avps'@'localhost' WITH GRANT OPTION;
+FLUSH PRIVILEGES;
+SQL
+          /usr/bin/mariadb-admin --no-defaults --socket=/run/mysqld/bootstrap.sock -uroot shutdown || kill "$BOOT_PID" 2>/dev/null || true
+          wait "$BOOT_PID" 2>/dev/null || true
+          cat > /root/.avps/mariadb.cnf <<EOF
+[client]
+user=avps
+password=$PASS
+host=localhost
+socket=/run/mysqld/mysqld.sock
+EOF
+          chmod 600 /root/.avps/mariadb.cnf
+          echo "MariaDB local admin ready"
+        fi
         echo "MariaDB installed"
         ;;
       uninstall)
-        apt-get purge -y mariadb-server mariadb-client || true
-        apt-get autoremove -y || true
+        apt-get purge -y mariadb-server mariadb-server-core mariadb-client \
+          mariadb-client-core mariadb-common galera-4 || true
         echo "MariaDB removed (data kept in /var/lib/mysql)"
         ;;
     esac
@@ -202,7 +238,6 @@ EOF
         ;;
       uninstall)
         apt-get purge -y postgresql postgresql-common || true
-        apt-get autoremove -y || true
         echo "PostgreSQL removed (data kept in /var/lib/postgresql)"
         ;;
     esac

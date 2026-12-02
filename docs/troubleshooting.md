@@ -89,6 +89,28 @@ app, wait a few seconds, and reopen it. As a last resort, reboot the phone.
 - Uninstall an older build signed with a different key.
 - Enable install from unknown sources for the file manager or ADB.
 
+## MariaDB says "Access denied for user 'root'@'localhost'"
+
+Debian configures root with the `unix_socket` plugin, which checks the kernel's peer uid.
+proot reports uid 0 inside the guest, but the kernel still sees the Android app uid, so
+root login over the socket fails. AndroidVPS creates a local `avps` admin account instead:
+
+```sh
+mariadb --defaults-extra-file=/root/.avps/mariadb.cnf
+```
+
+If that file is missing, remove and reinstall MariaDB from Runtimes. The data directory is
+kept.
+
+## The in-app update does not install
+
+- Allow **Install unknown apps** for AndroidVPS when prompted.
+- A release APK must be signed with the same key as the installed app. Debug builds from
+  CI only upgrade other builds produced by the same workflow.
+- If the download stops, check storage space and retry.
+- The checksum is verified when GitHub provides a SHA-256 digest; a mismatch deletes the
+  partial file.
+
 ## Logs
 
 **Settings → Export logs** shares the activity log, installer output, and per-service

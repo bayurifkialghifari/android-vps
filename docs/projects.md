@@ -118,6 +118,17 @@ The Cloudflare dashboard still decides which public hostname maps to
 - Site projects show the nginx error log. Application logs depend on the framework; for
   Laravel use `storage/logs/laravel.log`.
 
+## Health checks
+
+- While the server is running, the app probes every enabled project that owns a port once
+  every 12 seconds.
+- Any HTTP response counts as healthy, including 404, because the probe is checking that
+  the process is listening. Connection failures show **No response on port …**.
+- The card shows the status code and round-trip latency, for example
+  `Healthy · HTTP 200 · 10 ms`.
+- A site project that only serves HTTPS or a non-HTTP protocol will show as unhealthy;
+  the probe is deliberately plain HTTP on loopback.
+
 From the terminal:
 
 ```sh

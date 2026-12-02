@@ -84,10 +84,18 @@ The import line lets project sites live in `/etc/caddy/conf.d/`.
 - Bound to `127.0.0.1:3306`.
 - `innodb_use_native_aio=0` is required under proot.
 - Data lives in `/var/lib/mysql` and is kept when the package is removed.
+- The installer creates a local `avps` admin user. Its credentials live in
+  `/root/.avps/mariadb.cnf` (mode 600) because Debian's `unix_socket` root login cannot
+  see proot's fake uid 0.
+- **Services → Databases** creates and drops application databases and users, generates
+  passwords, and copies a ready-to-use connection URL.
 
 ```sh
-mariadb -u root
+mariadb --defaults-extra-file=/root/.avps/mariadb.cnf
 ```
+
+- Removing MariaDB purges the server packages but leaves `/var/lib/mysql` and the admin
+  defaults file in place, so reinstalling keeps existing databases.
 
 ## PostgreSQL
 
