@@ -4,7 +4,20 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.1] - 2026-12-02
+
+### Added
+
+- PHP installs now bundle Composer: every `php<version>` install runs the checksum-verified
+  Composer installer, so `composer` is ready for Laravel and other projects.
+- **Use this tunnel for the connector** reads the selected tunnel's token through the Cloudflare
+  API and restarts `cloudflared` with it, instead of copying the token from the dashboard.
+- The tunnel list refreshes every 15 seconds while the Tunnel screen is open, so connector
+  status no longer stays stuck on an old `down` snapshot.
+
+### Changed
+
+- App version is now 0.3.1 (versionCode 5).
 
 ## [0.3.0] - 2026-12-02
 

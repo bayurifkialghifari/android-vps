@@ -67,6 +67,9 @@ class TunnelManager(
     /** Called after a successful apply so the controller can start the connector. */
     var onApplied: (() -> Unit)? = null
 
+    /** Called with a tunnel token so the controller can point the connector at the selection. */
+    var onConnectorToken: ((String) -> Unit)? = null
+
     private var connectJob: Job? = null
     private var configRaw = JSONObject()
     private val preserved = mutableListOf<JSONObject>()
@@ -171,6 +174,57 @@ class TunnelManager(
     }
 
     fun refresh() = connect()
+
+    /** Re-reads only the tunnel list so connector status changes show up without a full reload. */
+    fun refreshStatus() {
+        val accountId = _state.value.accountId ?: return
+        if (apiToken().isBlank()) return
+        scope.launch {
+            runCatching {
+                val tunnels = CloudflareApi(apiToken()).tunnels(accountId)
+                _state.update { current ->
+                    val selected = tunnels.firstOrNull { it.id == current.tunnelId }
+                    current.copy(
+                        tunnels = tunnels,
+                        tunnelName = selected?.name ?: current.tunnelName,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Fetches the selected tunnel's connector token and hands it to the controller.
+     * This is the safe alternative to copying the token from the dashboard: the app already
+     * holds a scoped API token that is allowed to read the tunnel it manages.
+     */
+    fun useForConnector() {
+        if (_state.value.busy != null) return
+        val accountId = _state.value.accountId
+        val tunnelId = _state.value.tunnelId
+        if (accountId == null || tunnelId == null) {
+            _state.update { it.copy(error = "Choose a tunnel first.") }
+            return
+        }
+        if (apiToken().isBlank()) {
+            _state.update { it.copy(error = "Add a Cloudflare API token first.") }
+            return
+        }
+        _state.update { it.copy(busy = "Switching connector", error = null) }
+        scope.launch {
+            try {
+                val token = CloudflareApi(apiToken()).tunnelToken(accountId, tunnelId)
+                if (token.isBlank()) {
+                    throw CloudflareException("Cloudflare did not return a connector token.")
+                }
+                onConnectorToken?.invoke(token)
+                append("Connector token switched to ${_state.value.tunnelName}.")
+                _state.update { it.copy(busy = null) }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = null, error = friendly(e)) }
+            }
+        }
+    }
 
     private fun loadConfig(api: CloudflareApi, accountId: String, tunnelId: String) {
         val config = api.tunnelConfig(accountId, tunnelId)

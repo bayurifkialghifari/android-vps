@@ -130,6 +130,7 @@ class ServerController(private val ctx: Context) {
         tunnels.onApplied = {
             if (_state.value.running) startService("tunnel")
         }
+        tunnels.onConnectorToken = { token -> setToken(token) }
         metrics.start(scope)
         health.start(scope) { _state.value.running }
         killOrphans()

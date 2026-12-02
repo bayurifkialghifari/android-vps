@@ -118,6 +118,16 @@ class CloudflareApi(private val token: String) {
         )
     }
 
+    /** Returns the connector token for a tunnel, so the app can switch to it without copy-paste. */
+    fun tunnelToken(accountId: String, tunnelId: String): String {
+        val result = call("GET", "/accounts/$accountId/cfd_tunnel/$tunnelId/token").opt("result")
+        return when (result) {
+            is String -> result
+            is JSONObject -> result.optString("token")
+            else -> ""
+        }
+    }
+
     fun dnsRecords(zoneId: String, hostname: String): List<JSONObject> {
         val name = URLEncoder.encode(hostname, "UTF-8")
         val array = call("GET", "/zones/$zoneId/dns_records?type=CNAME&name=$name&per_page=50")

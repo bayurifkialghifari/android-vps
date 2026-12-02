@@ -12,11 +12,15 @@ runs at a time; the log panel shows the installer output.
   version.
 - Changing the default restarts PHP-FPM. nginx does not need a reload.
 - PHP-FPM runs with `-R` because proot reports uid 0.
+- Every PHP install also installs **Composer** to `/usr/local/bin/composer`, using the
+  checksum-verified installer from getcomposer.org. If Composer is already present it is left
+  alone.
 
 Check from the terminal:
 
 ```sh
 php -v
+composer --version
 /usr/sbin/php-fpm8.4 -t
 ```
 

@@ -65,8 +65,8 @@ and sideload it, or build it yourself.
    databases.
 5. **Create a project** — Projects → New. Pick a runtime and port; the app writes the
    starter files and generated server config.
-6. **Tunnel** — paste the connector token, then add an API token and hostname → port routes
-   if you want to manage them from the app.
+6. **Tunnel** — paste the connector token, or add an API token and pick a tunnel then tap
+   **Use this tunnel for the connector**. Add hostname → port routes and apply them.
 
 ## Build
 
@@ -150,8 +150,10 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 | <img src="docs/screenshots/services.png" width="320" alt="Supervised processes"> | <img src="docs/screenshots/runtimes.png" width="320" alt="PHP and Node runtime versions"> |
 | **Databases** | **Terminal** |
 | <img src="docs/screenshots/databases.png" width="320" alt="MariaDB database manager"> | <img src="docs/screenshots/terminal.png" width="320" alt="Terminal with sudo and php -v"> |
-| **Cloudflare Tunnel** | **Settings** |
-| <img src="docs/screenshots/tunnel.png" width="320" alt="Cloudflare Tunnel token mode"> | <img src="docs/screenshots/settings.png" width="320" alt="Settings with update checks and changelog"> |
+| **Cloudflare Tunnel** | **Public routes** |
+| <img src="docs/screenshots/tunnel.png" width="320" alt="Cloudflare Tunnel connector, account and tunnel selection"> | <img src="docs/screenshots/tunnel-routes.png" width="320" alt="Public routes mapping hostnames to local project ports"> |
+| **Settings** | |
+| <img src="docs/screenshots/settings.png" width="320" alt="Settings with update checks and changelog"> | |
 
 Screenshots are from a Lenovo TB320FC running Android 15.
 

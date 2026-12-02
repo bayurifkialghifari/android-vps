@@ -31,6 +31,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import com.karuhundeveloper.androidvps.ui.theme.Line
 import com.karuhundeveloper.androidvps.ui.theme.Surface
 import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 @Composable
 fun TunnelScreen(state: ServerState, controller: ServerController) {
@@ -79,6 +81,16 @@ fun TunnelScreen(state: ServerState, controller: ServerController) {
     val projects by controller.projects.state.collectAsStateWithLifecycle()
     val service = state.services.firstOrNull { it.id == "tunnel" }
     val context = LocalContext.current
+
+    // Tunnel status is a snapshot from the last API call. Keep it fresh while this screen
+    // is open so a connector that just registered flips from down to healthy on its own.
+    LaunchedEffect(tunnel.apiTokenSet) {
+        if (!tunnel.apiTokenSet) return@LaunchedEffect
+        while (true) {
+            delay(15_000)
+            controller.tunnels.refreshStatus()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -379,6 +391,18 @@ fun TunnelScreen(state: ServerState, controller: ServerController) {
                         }
                         TextButton(onClick = { showAddRoute = true }) { Text("Add", color = Accent) }
                     }
+
+                    TextButton(
+                        onClick = { controller.tunnels.useForConnector() },
+                        enabled = tunnel.busy == null,
+                    ) {
+                        Text("Use this tunnel for the connector", color = Accent)
+                    }
+                    Text(
+                        "Switches the running connector to this tunnel. The current connector token is replaced.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
 
                     if (tunnel.routes.isEmpty()) {
                         Spacer(Modifier.height(10.dp))

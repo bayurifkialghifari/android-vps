@@ -25,6 +25,34 @@ apt_prepare() {
     sudo curl wget ca-certificates gnupg xz-utils tar unzip zip git procps nano less
 }
 
+composer_install() {
+  local bin="/usr/bin/php$VER"
+  [ -x "$bin" ] || bin="$(command -v php || true)"
+  if [ -z "$bin" ] || [ ! -x "$bin" ]; then
+    echo "Composer skipped: PHP binary not found"
+    return 0
+  fi
+  if command -v composer >/dev/null 2>&1; then
+    echo "Composer $(composer --version --no-ansi 2>/dev/null | head -n1)"
+    return 0
+  fi
+  echo "== composer"
+  local expected actual
+  export COMPOSER_ALLOW_SUPERUSER=1
+  expected="$(curl -fsSL https://composer.github.io/installer.sig)" || return 0
+  "$bin" -r "copy('https://getcomposer.org/installer', '/tmp/composer-setup.php');" || return 0
+  actual="$("$bin" -r "echo hash_file('sha384', '/tmp/composer-setup.php');")"
+  if [ "$expected" != "$actual" ]; then
+    rm -f /tmp/composer-setup.php
+    echo "Composer skipped: installer checksum mismatch"
+    return 0
+  fi
+  "$bin" /tmp/composer-setup.php --quiet --install-dir=/usr/local/bin --filename=composer
+  rm -f /tmp/composer-setup.php
+  unset COMPOSER_ALLOW_SUPERUSER
+  echo "Composer $(composer --version --no-ansi 2>/dev/null | head -n1)"
+}
+
 case "$KIND" in
   php)
     if [ "$ACTION" = "install" ]; then
@@ -49,6 +77,7 @@ case "$KIND" in
         sed -i 's#^user = .*#user = root#' "$POOL"
         sed -i 's#^group = .*#group = root#' "$POOL"
       fi
+      composer_install
       echo "PHP $VER installed"
     elif [ "$ACTION" = "uninstall" ]; then
       apt-get purge -y "php$VER-fpm" "php$VER-cli" "php$VER-sqlite3" "php$VER-mysql" \

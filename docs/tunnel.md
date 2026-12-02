@@ -60,7 +60,18 @@ The app verifies the token, lists the account's tunnels and zones, and loads the
 tunnel's current ingress. If the account has one tunnel it is selected automatically;
 otherwise pick one in **Choose a tunnel**.
 
-### 2. Add routes
+The tunnel list shows each connector's status from the last refresh. While the Tunnel screen
+is open the app re-reads the list every 15 seconds, so a connector that just registered flips
+from `down` to `healthy` without a manual refresh.
+
+### 2. Point the connector at the selected tunnel
+
+If the connector is running with a different tunnel's token, tap
+**Use this tunnel for the connector**. The app reads the selected tunnel's token through the
+API and restarts `cloudflared` with it, so you do not have to copy the token from the
+dashboard. This replaces the stored connector token.
+
+### 3. Add routes
 
 Tap **Add** and enter:
 
@@ -70,7 +81,7 @@ Tap **Add** and enter:
 Multiple hostnames can point at the same port. Database and admin ports (`2019`, `3306`,
 `5432`) are rejected, and a hostname must fall inside one of the account's zones.
 
-### 3. Apply
+### 4. Apply
 
 **Apply routes** writes the tunnel ingress and syncs DNS:
 
@@ -91,7 +102,7 @@ Rules that were not created by the app (for example an SSH or non-local service)
 preserved and written back unchanged. Removing a route deletes its DNS record on the next
 apply.
 
-### 4. Test
+### 5. Test
 
 **Test** probes both ends of a route:
 

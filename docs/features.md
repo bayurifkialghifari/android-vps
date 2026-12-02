@@ -25,6 +25,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | PHP-FPM + SQLite | Working | PHP 8.2 from Debian by default |
 | PHP multi-version | Working | Sury repository, 8.1–8.6 catalog |
 | PHP default switching | Working | Rebuilds the stable socket link |
+| Composer | Working | Checksum-verified install with every PHP version |
 | Node demo on port 3000 | Working | Serves a small JSON status page |
 | Node via nvm | Working | 18/20/22/24 catalog, PM2 on first install |
 | Go via official tarball | Working | GVM-style directory |
@@ -62,6 +63,8 @@ Status legend: **Working** · **Beta** · **Planned**
 | Token mode | Working | `cloudflared tunnel run --token` |
 | Connection state parsing | Working | Registered / terminated / failed |
 | Route management | Working | API token; ingress and DNS from the app |
+| Connector switch | Working | Fetches the selected tunnel's token via API |
+| Live tunnel status | Working | Re-reads the tunnel list every 15 s on the Tunnel screen |
 | Routing UI | Working | Hostname → local port, multiple per project |
 | Route test | Working | Local HTTP probe plus public HTTPS probe |
 | Health checks | Working | HTTP probe every 12 s; shown on project cards |
