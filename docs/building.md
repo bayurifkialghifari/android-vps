@@ -1,0 +1,131 @@
+# Building
+
+## Requirements
+
+- JDK 21
+- Android SDK with platform 36 and build-tools 36
+- Gradle 8.14.3 (the wrapper is included)
+- An arm64 Android device or emulator for testing
+
+`local.properties` must point at the SDK:
+
+```properties
+sdk.dir=C\:\\Users\\you\\AppData\\Local\\Android\\Sdk
+```
+
+## Debug build
+
+PowerShell:
+
+```powershell
+$env:JAVA_HOME = "C:\path\to\jdk-21"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Bash:
+
+```bash
+export JAVA_HOME=/path/to/jdk-21
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The APK is about 74 MB because it bundles proot, its loader, and cloudflared.
+
+## Release build
+
+Create `keystore.properties` in the project root (gitignored):
+
+```properties
+storeFile=keystore/release.jks
+storePassword=...
+keyAlias=androidvps
+keyPassword=...
+```
+
+Then:
+
+```bash
+./gradlew assembleRelease
+```
+
+The current `build.gradle.kts` does not yet read `keystore.properties`; the release
+workflow signs with Gradle properties. See `.github/workflows/release.yml`.
+
+## Native binaries
+
+The following files must exist:
+
+```
+app/src/main/jniLibs/arm64-v8a/libproot.so
+app/src/main/jniLibs/arm64-v8a/libproot-loader.so
+app/src/main/jniLibs/arm64-v8a/libcloudflared.so
+```
+
+They come from [Homedroid](https://github.com/sudiptacmd/homedroid) and
+[cloudflared](https://github.com/cloudflare/cloudflared). They are real executables named
+`lib*.so` so Android extracts them to `nativeLibraryDir`.
+
+## CI
+
+`.github/workflows/ci.yml` builds a debug APK on every push and pull request, and uploads
+it as an artifact.
+
+`.github/workflows/release.yml` runs on tags matching `v*`:
+
+- if signing secrets exist, it builds a signed release APK;
+- otherwise it falls back to a debug APK;
+- it creates a GitHub release and attaches the APK.
+
+### Signing secrets
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64 of the keystore file |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Key alias |
+| `KEY_PASSWORD` | Key password |
+
+Generate a keystore:
+
+```bash
+keytool -genkeypair -v \
+  -keystore keystore/release.jks \
+  -alias androidvps \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=AndroidVPS, OU=Mobile, O=Karuhun Developer, L=Jakarta, C=ID"
+```
+
+Base64 encode it:
+
+```bash
+base64 -w0 keystore/release.jks > keystore.b64
+gh secret set KEYSTORE_BASE64 < keystore.b64
+gh secret set KEYSTORE_PASSWORD
+gh secret set KEY_ALIAS
+gh secret set KEY_PASSWORD
+```
+
+Keep the keystore and passwords somewhere safe. Losing them means future releases cannot
+update an installed app.
+
+## Project layout
+
+```
+app/src/main/java/com/karuhundeveloper/androidvps/
+├── core/
+│   ├── Paths.kt              storage layout
+│   ├── Proot.kt              proot command builder
+│   ├── Rootfs.kt             download and unpack Debian
+│   ├── Tar.kt                safe tar extractor
+│   ├── Proc.kt               process-tree helpers
+│   ├── TerminalSession.kt    PTY shell
+│   ├── Metrics.kt            CPU/RAM/disk/network sampler
+│   ├── Settings.kt           non-secret preferences
+│   ├── RuntimeManager.kt     install/discover runtimes
+│   └── ServerController.kt   state, services, supervision
+├── service/ServerService.kt  foreground service
+└── ui/                       Compose screens and components
+```

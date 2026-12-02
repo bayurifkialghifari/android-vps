@@ -1,0 +1,95 @@
+# Troubleshooting
+
+## The app cannot install Debian
+
+- Check the connection; the archive is about 78 MB.
+- Make sure the device has at least 1.5 GB free.
+- If a partial download remains, remove Debian in Settings and retry.
+- Corporate Wi-Fi may block GitHub raw content; try mobile data.
+
+## apt is very slow or runs out of memory
+
+proot adds overhead and apt unpacks a lot of small files. Close other apps, keep the screen
+on, and install one runtime at a time. A 4 GB device may struggle with MariaDB and Go
+installed together.
+
+## A service says "Error" immediately
+
+Open **Services → Logs** for that service. Common causes:
+
+| Log | Cause | Fix |
+| --- | --- | --- |
+| `Address already in use` | Another process owns the port | Stop the server, then start again |
+| `please specify user and group other than root` | PHP-FPM without `-R` | Update to a build that passes `-R` |
+| `No such file or directory` for a socket | PHP default changed but socket link is stale | Restart the server |
+| `Permission denied` | A binary is not executable | Reinstall the runtime |
+| `cannot execute` | Wrong ABI | arm64 only |
+
+## Services die when the screen is off
+
+1. Disable battery optimisation in Settings.
+2. Disable vendor battery savers for AndroidVPS.
+3. Raise the phantom process limit (Android 12+):
+
+```sh
+adb shell device_config put activity_manager max_phantom_processes 2147483647
+```
+
+4. Keep the phone charging for long-running servers.
+
+## Port 8080 is unreachable from another device
+
+- Both devices must be on the same network.
+- Check the phone's IP in Settings; the URL is `http://<ip>:8080`.
+- Some routers enable client isolation; disable it.
+- A VPN on the phone may capture traffic; exclude the app or turn the VPN off.
+
+## PHP pages download instead of executing
+
+nginx is not passing `.php` to PHP-FPM. Check:
+
+```sh
+ls -l /run/php/php-fpm.sock
+/usr/sbin/php-fpm8.2 -t
+```
+
+If the socket is missing, start PHP-FPM from Services. If the default version changed,
+restart the server so the stable link is recreated.
+
+## SSH connection refused
+
+- Enable SSH in Settings and make sure the service shows **Running**.
+- Use the configured port: `ssh -p 2222 root@<ip>`.
+- With key auth, the public key must be in `/root/.ssh/authorized_keys`.
+- With password auth, set a password with `passwd` first.
+- Check that the phone and client are on the same network.
+
+## Cloudflare Tunnel is not connecting
+
+- Re-copy the token; a rotated token is rejected.
+- Check that the connector process is running and the log shows a registration line.
+- In the dashboard, the public hostname must point to `http://localhost:<port>`.
+- Mobile networks sometimes block QUIC; cloudflared falls back to HTTP2.
+- A 502 from Cloudflare means the local service is down or on the wrong port.
+
+## The terminal has no prompt
+
+- Debian may not be installed; install it from Home.
+- Tap the refresh button to start a new shell.
+- If the rootfs is corrupted, remove and reinstall Debian (this deletes data).
+
+## The app was force-stopped and ports are still open
+
+AndroidVPS sweeps same-uid processes at launch. If a port is still busy, force-stop the
+app, wait a few seconds, and reopen it. As a last resort, reboot the phone.
+
+## The APK will not install
+
+- The device must be arm64.
+- Uninstall an older build signed with a different key.
+- Enable install from unknown sources for the file manager or ADB.
+
+## Logs
+
+**Settings → Export logs** shares the activity log, installer output, and per-service
+logs. Tokens and passwords are not included.

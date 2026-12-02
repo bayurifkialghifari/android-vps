@@ -1,0 +1,129 @@
+package com.karuhundeveloper.androidvps.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.karuhundeveloper.androidvps.core.ServerController
+import com.karuhundeveloper.androidvps.ui.screens.HomeScreen
+import com.karuhundeveloper.androidvps.ui.screens.ServicesScreen
+import com.karuhundeveloper.androidvps.ui.screens.SettingsScreen
+import com.karuhundeveloper.androidvps.ui.screens.TerminalScreen
+import com.karuhundeveloper.androidvps.ui.screens.TunnelScreen
+import com.karuhundeveloper.androidvps.ui.theme.Accent
+import com.karuhundeveloper.androidvps.ui.theme.AccentInk
+import com.karuhundeveloper.androidvps.ui.theme.Ink
+import com.karuhundeveloper.androidvps.ui.theme.Line
+import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
+
+private data class Tab(val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab("Home", Icons.Outlined.Home),
+    Tab("Services", Icons.Outlined.Dns),
+    Tab("Terminal", Icons.Outlined.Terminal),
+    Tab("Tunnel", Icons.Outlined.Cloud),
+    Tab("Settings", Icons.Outlined.Settings),
+)
+
+@Composable
+fun AppRoot(controller: ServerController) {
+    val state by controller.state.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    Scaffold(
+        containerColor = Ink,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (!imeVisible) {
+                Column {
+                    HorizontalDivider(color = Line)
+                    NavigationBar(
+                        modifier = Modifier.navigationBarsPadding(),
+                        containerColor = Ink,
+                        tonalElevation = 0.dp,
+                    ) {
+                        tabs.forEachIndexed { index, item ->
+                            NavigationBarItem(
+                                selected = tab == index,
+                                onClick = { tab = index },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = { Text(item.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = AccentInk,
+                                    selectedTextColor = Accent,
+                                    indicatorColor = Accent,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
+            when (tab) {
+                0 -> HomeScreen(
+                    state = state,
+                    controller = controller,
+                    onServices = { tab = 1 },
+                    onTunnel = { tab = 3 },
+                )
+                1 -> ServicesScreen(state, controller)
+                2 -> TerminalScreen(controller)
+                3 -> TunnelScreen(state, controller)
+                else -> SettingsScreen(state, controller)
+            }
+        }
+    }
+}

@@ -1,0 +1,128 @@
+# AndroidVPS
+
+A Debian server that lives inside an Android app. No root, no Termux, no aaPanel.
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Android app (Kotlin + Compose)                               │
+│                                                              │
+│  foreground service ── proot ── Debian 12                    │
+│    ├── nginx / Caddy  :8080                                  │
+│    ├── PHP-FPM        versioned unix sockets                 │
+│    ├── Node + PM2     :3000                                  │
+│    ├── MariaDB        :3306 (optional, loopback)             │
+│    ├── OpenSSH        :2222 (optional)                       │
+│    └── cloudflared    token mode                             │
+└──────────────────────────────────────────────────────────────┘
+```
+
+## What works
+
+- **Debian 12 arm64** downloaded once, unpacked into app storage, run with proot.
+- **Stack installer**: nginx, PHP 8.2 + SQLite, Node.js, SQLite CLI, optional MariaDB.
+- **Runtime manager**: add and remove PHP 8.1–8.4, Node 18–24, Go, optional Python,
+  Caddy, MariaDB, PostgreSQL, OpenSSH, and Supervisor.
+- **Supervisor** in a foreground service: start/stop/restart with backoff, per-service
+  logs, whole-process-tree kill, and orphan cleanup after a force-stop.
+- **Terminal** with a real PTY (`script`), so bash line editing and colours work. The
+  keyboard sits directly above the input field.
+- **System monitoring**: CPU, RAM, swap, storage, network rates and totals, uptime, process
+  count, and a 60-second CPU sparkline.
+- **SSH server** with a configurable port, key auth by default, optional password auth.
+- **Cloudflare Tunnel** in token mode. Paste the token; routes stay in the dashboard.
+- **Battery/Wi-Fi locks** so the server keeps running with the screen off.
+
+## Requirements
+
+- Android 10+ (API 29), arm64 device.
+- About 1.5 GB free storage for Debian plus the stack.
+- Sideload only. An app that downloads and executes binaries cannot ship on Google Play.
+- For Cloudflare: an existing tunnel and a public hostname pointing to `http://localhost:8080`.
+
+## Install
+
+Download the APK from [Releases](https://github.com/bayurifkialghifari/android-vps/releases)
+and sideload it, or build it yourself.
+
+## First run
+
+1. **Install Debian** — downloads about 78 MB, unpacks about 300 MB.
+2. **Install stack** — apt installs nginx/PHP/Node/SQLite; MariaDB is a checkbox.
+3. **Start server** — nginx serves `http://<phone-ip>:8080`, Node serves `:3000`.
+4. **Add runtimes** — Services → Runtimes for more PHP/Node versions, Go, SSH, Caddy, and
+   databases.
+5. **Tunnel** — paste the token from Cloudflare Zero Trust and add a public hostname
+   pointing to `http://localhost:8080`.
+
+## Build
+
+```powershell
+$env:JAVA_HOME = "C:\path\to\jdk-21"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+`local.properties` must point at an Android SDK with platform 36 and build-tools 36.
+See [docs/building.md](docs/building.md) for release signing and CI.
+
+The APK bundles `libproot.so`, `libproot-loader.so` and `libcloudflared.so` from
+[Homedroid](https://github.com/sudiptacmd/homedroid) and Cloudflare. They are real
+executables named `lib*.so` so Android extracts them to `nativeLibraryDir`, the only place
+an app targeting SDK 29+ may execute from. `useLegacyPackaging` and `extractNativeLibs`
+are required for that.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [PRD.md](PRD.md) | Product requirements, users, scope, milestones |
+| [DESIGN.md](DESIGN.md) | Architecture, process model, storage, security |
+| [docs/features.md](docs/features.md) | Feature matrix and status |
+| [docs/android.md](docs/android.md) | Android limits, permissions, ports, battery |
+| [docs/terminal.md](docs/terminal.md) | PTY, keyboard layout, key row |
+| [docs/runtimes.md](docs/runtimes.md) | PHP, Node, Go, Python, Caddy, databases, SSH |
+| [docs/tunnel.md](docs/tunnel.md) | Cloudflare Tunnel setup and security |
+| [docs/building.md](docs/building.md) | Build, sign, CI, project layout |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and fixes |
+| [docs/roadmap.md](docs/roadmap.md) | Planned releases |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development guidelines |
+
+## Layout
+
+```
+app/src/main/java/com/karuhundeveloper/androidvps/
+├── core/
+│   ├── Paths.kt             app storage + nativeLibraryDir
+│   ├── Proot.kt             proot command/env builder
+│   ├── Rootfs.kt            download, xz unpack, DNS/apt setup
+│   ├── Tar.kt               rootfs-safe tar extractor
+│   ├── Proc.kt              process-tree helpers
+│   ├── TerminalSession.kt   PTY shell through `script`
+│   ├── Metrics.kt           CPU/RAM/disk/network sampler
+│   ├── Settings.kt          non-secret preferences
+│   ├── RuntimeManager.kt    install and discover runtimes
+│   └── ServerController.kt  state, stack install, supervisor
+├── service/ServerService.kt foreground service + notification
+└── ui/                      Compose screens (Home, Services, Terminal, Tunnel, Settings)
+```
+
+## Limits (by design)
+
+- **Docker cannot run.** proot has no namespaces, cgroups or overlayfs. Use a remote
+  Docker host or QEMU if you truly need it.
+- **No systemd.** Services are supervised by the app; `policy-rc.d` blocks package
+  post-install scripts from trying to start daemons.
+- **Ports below 1024 are unavailable.** nginx listens on 8080, not 80.
+- **Databases are beta.** MariaDB works with `innodb_use_native_aio=0`; PostgreSQL is
+  installed but not supervised because it refuses to run as root.
+- **Android may kill children.** On Android 12+, raise the phantom process limit:
+  `adb shell device_config put activity_manager max_phantom_processes 2147483647`
+- **Battery optimisation** must be disabled for reliable background operation.
+- **The phone is not a production server.** No SLA, no backups, no battery redundancy.
+
+## License
+
+GPL-3.0. Bundled proot and loader come from Homedroid (proot is GPL-2.0-or-later);
+cloudflared is Apache-2.0. See [NOTICE](NOTICE).

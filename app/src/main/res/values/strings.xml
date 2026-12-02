@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AndroidVPS</string>
+    <string name="notification_channel_name">Server</string>
+    <string name="notification_channel_description">Keeps the local server and tunnel running.</string>
+</resources>

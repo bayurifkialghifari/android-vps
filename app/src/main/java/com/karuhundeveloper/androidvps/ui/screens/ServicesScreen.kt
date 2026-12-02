@@ -1,0 +1,372 @@
+package com.karuhundeveloper.androidvps.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.karuhundeveloper.androidvps.core.RuntimeKind
+import com.karuhundeveloper.androidvps.core.RuntimeUi
+import com.karuhundeveloper.androidvps.core.ServerController
+import com.karuhundeveloper.androidvps.core.ServerState
+import com.karuhundeveloper.androidvps.core.SvcStatus
+import com.karuhundeveloper.androidvps.ui.Divider
+import com.karuhundeveloper.androidvps.ui.EmptyHint
+import com.karuhundeveloper.androidvps.ui.LogText
+import com.karuhundeveloper.androidvps.ui.Panel
+import com.karuhundeveloper.androidvps.ui.ScreenTitle
+import com.karuhundeveloper.androidvps.ui.StatusDot
+import com.karuhundeveloper.androidvps.ui.StatusPill
+import com.karuhundeveloper.androidvps.ui.statusColor
+import com.karuhundeveloper.androidvps.ui.theme.Accent
+import com.karuhundeveloper.androidvps.ui.theme.AccentInk
+import com.karuhundeveloper.androidvps.ui.theme.Danger
+import com.karuhundeveloper.androidvps.ui.theme.Line
+import com.karuhundeveloper.androidvps.ui.theme.Surface
+import com.karuhundeveloper.androidvps.ui.theme.SurfaceRaised
+import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
+import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
+
+@Composable
+fun ServicesScreen(state: ServerState, controller: ServerController) {
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            ScreenTitle("Services", "Supervised processes and switchable language runtimes.")
+            Spacer(Modifier.height(14.dp))
+            SegmentedRow(listOf("Processes", "Runtimes"), mode) { mode = it }
+        }
+        if (mode == 0) {
+            ServicesList(state, controller)
+        } else {
+            RuntimesList(controller)
+        }
+    }
+}
+
+@Composable
+private fun SegmentedRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Surface)
+            .border(1.dp, Line, RoundedCornerShape(10.dp))
+            .padding(4.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (index == selected) Accent else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (index == selected) AccentInk else TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServicesList(state: ServerState, controller: ServerController) {
+    var expanded by remember { mutableStateOf<String?>(null) }
+
+    if (state.services.isEmpty()) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Panel {
+                EmptyHint("No services installed. Install the stack from Home.")
+            }
+        }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(state.services, key = { it.id }) { service ->
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(service.status, 10.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(service.label, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text(service.detail, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    }
+                    StatusPill(service.status)
+                }
+
+                if (service.message != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        service.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (service.status == SvcStatus.ERROR) Danger else TextSecondary,
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        statusText(service.status),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor(service.status),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = {
+                        expanded = if (expanded == service.id) null else service.id
+                    }) {
+                        Text(
+                            if (expanded == service.id) "Hide logs" else "Logs",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextSecondary,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    if (service.status == SvcStatus.RUNNING || service.status == SvcStatus.STARTING) {
+                        FilledIconButton(
+                            onClick = { controller.stopService(service.id) },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = SurfaceRaised,
+                                contentColor = Danger,
+                            ),
+                        ) {
+                            Icon(Icons.Outlined.Stop, contentDescription = "Stop", modifier = Modifier.size(20.dp))
+                        }
+                    } else {
+                        FilledIconButton(
+                            onClick = { controller.startService(service.id) },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Accent,
+                                contentColor = AccentInk,
+                            ),
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = "Start", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+
+                if (expanded == service.id) {
+                    Spacer(Modifier.height(12.dp))
+                    Divider()
+                    Spacer(Modifier.height(12.dp))
+                    LogText(service.logs.takeLast(40), maxLines = 40)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuntimesList(controller: ServerController) {
+    val runtimes by controller.runtimes.state.collectAsStateWithLifecycle()
+    val busy by controller.runtimes.busy.collectAsStateWithLifecycle()
+    val log by controller.runtimes.log.collectAsStateWithLifecycle()
+
+    if (!controller.rootfs.installed) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Panel { EmptyHint("Install Debian from Home before adding runtimes.") }
+        }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(RuntimeKind.entries, key = { it.name }) { kind ->
+            RuntimeCard(
+                kind = kind,
+                entries = runtimes.filter { it.kind == kind },
+                busy = busy != null,
+                controller = controller,
+            )
+        }
+        if (log.isNotEmpty()) {
+            item {
+                Panel {
+                    Text(
+                        if (busy != null) "Working…" else "Last operation",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                    )
+                    if (busy != null) {
+                        Spacer(Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Accent,
+                            trackColor = TextSecondary.copy(alpha = 0.15f),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LogText(log.takeLast(14), maxLines = 14)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RuntimeCard(
+    kind: RuntimeKind,
+    entries: List<RuntimeUi>,
+    busy: Boolean,
+    controller: ServerController,
+) {
+    val default = controller.runtimes.defaultVersion(kind)
+    val available = controller.runtimes.availableVersions(kind)
+        .filter { version -> entries.none { it.version == version } }
+
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(kind.label, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Spacer(Modifier.weight(1f))
+            if (default != null) {
+                Text(
+                    "default $default",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Accent.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            } else if (entries.isEmpty()) {
+                Text("not installed", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            }
+        }
+
+        if (entries.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(description(kind), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        }
+
+        entries.forEachIndexed { index, entry ->
+            if (index > 0) Divider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(entry.label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    Text(
+                        entry.detail,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = TextSecondary,
+                        maxLines = 1,
+                    )
+                }
+                if (supportsDefault(kind)) {
+                    if (entry.version == default) {
+                        Text("default", style = MaterialTheme.typography.labelSmall, color = Accent)
+                    } else {
+                        TextButton(
+                            onClick = { controller.runtimes.setDefault(kind, entry.version) },
+                            enabled = !busy,
+                        ) {
+                            Text("Set default", style = MaterialTheme.typography.labelSmall, color = Accent)
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { controller.runtimes.uninstall(kind, entry.version) },
+                    enabled = !busy,
+                ) {
+                    Text("Remove", style = MaterialTheme.typography.labelSmall, color = Danger)
+                }
+            }
+        }
+
+        if (available.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                available.forEach { version ->
+                    OutlinedButton(
+                        onClick = { controller.runtimes.install(kind, version) },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text(
+                            if (version.isBlank()) "Install" else "Install $version",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Accent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun supportsDefault(kind: RuntimeKind): Boolean = when (kind) {
+    RuntimeKind.PHP, RuntimeKind.NODE, RuntimeKind.GO -> true
+    else -> false
+}
+
+private fun description(kind: RuntimeKind): String = when (kind) {
+    RuntimeKind.PHP -> "Install several PHP versions side by side from the Sury repository. The default one runs PHP-FPM."
+    RuntimeKind.NODE -> "Node versions come from nvm. The stack's Node 22 at /usr/local/bin/node keeps running the demo app."
+    RuntimeKind.GO -> "Official Go arm64 tarballs, kept in a GVM-style directory."
+    RuntimeKind.PYTHON -> "Optional. Uses uv with python-build-standalone; projects pick their own interpreter."
+    RuntimeKind.CADDY -> "A second web server. Switch to it in Settings; nginx stays installed."
+    RuntimeKind.MARIADB -> "MySQL-compatible database, bound to 127.0.0.1. Experimental under proot."
+    RuntimeKind.POSTGRES -> "Installed but not supervised yet: PostgreSQL refuses to run as root. Use it for experiments."
+    RuntimeKind.SSH -> "OpenSSH server for remote shell access. Enable and set the port in Settings."
+    RuntimeKind.SUPERVISOR -> "Runs Laravel queue workers and other long-lived commands for projects."
+}
+
+private fun statusText(status: SvcStatus): String = when (status) {
+    SvcStatus.RUNNING -> "Process is up"
+    SvcStatus.STARTING -> "Starting"
+    SvcStatus.ERROR -> "Process failed"
+    SvcStatus.STOPPED -> "Stopped"
+}

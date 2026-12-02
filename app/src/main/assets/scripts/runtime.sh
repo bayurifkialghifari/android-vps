@@ -1,0 +1,267 @@
+#!/bin/sh
+# AndroidVPS runtime manager. Runs inside Debian under proot as fake root.
+# Usage: runtime.sh <kind> <install|uninstall|default> <version>
+set -e
+
+export DEBIAN_FRONTEND=noninteractive
+export APT_LISTCHANGES_FRONTEND=none
+export LC_ALL=C.UTF-8
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+KIND="$1"
+ACTION="$2"
+VER="$3"
+
+mkdir -p /usr/sbin
+cat > /usr/sbin/policy-rc.d <<'EOF'
+#!/bin/sh
+exit 101
+EOF
+chmod +x /usr/sbin/policy-rc.d
+
+apt_prepare() {
+  apt-get update
+  apt-get install -y --no-install-recommends \
+    ca-certificates curl gnupg xz-utils tar unzip zip git procps nano less
+}
+
+case "$KIND" in
+  php)
+    if [ "$ACTION" = "install" ]; then
+      apt_prepare
+      if [ ! -s /usr/share/keyrings/sury-php.gpg ]; then
+        curl -fsSL https://packages.sury.org/php/apt.gpg -o /usr/share/keyrings/sury-php.gpg
+        echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ bookworm main" \
+          > /etc/apt/sources.list.d/sury-php.list
+        apt-get update
+      fi
+      apt-get install -y --no-install-recommends \
+        "php$VER-fpm" "php$VER-cli" "php$VER-sqlite3" "php$VER-mysql" "php$VER-pgsql" \
+        "php$VER-curl" "php$VER-mbstring" "php$VER-xml" "php$VER-zip" "php$VER-gd" \
+        "php$VER-intl" "php$VER-bcmath"
+      mkdir -p /run/php
+      POOL="/etc/php/$VER/fpm/pool.d/www.conf"
+      if [ -f "$POOL" ]; then
+        sed -i "s#^;*listen = .*#listen = /run/php/php$VER-fpm.sock#" "$POOL"
+        sed -i 's#^;*listen.owner = .*#listen.owner = root#' "$POOL"
+        sed -i 's#^;*listen.group = .*#listen.group = root#' "$POOL"
+        sed -i 's#^;*listen.mode = .*#listen.mode = 0666#' "$POOL"
+        sed -i 's#^user = .*#user = root#' "$POOL"
+        sed -i 's#^group = .*#group = root#' "$POOL"
+      fi
+      echo "PHP $VER installed"
+    elif [ "$ACTION" = "uninstall" ]; then
+      apt-get purge -y "php$VER-fpm" "php$VER-cli" "php$VER-sqlite3" "php$VER-mysql" \
+        "php$VER-pgsql" "php$VER-curl" "php$VER-mbstring" "php$VER-xml" "php$VER-zip" \
+        "php$VER-gd" "php$VER-intl" "php$VER-bcmath" || true
+      apt-get autoremove -y || true
+      rm -f "/run/php/php$VER-fpm.sock"
+      echo "PHP $VER removed"
+    elif [ "$ACTION" = "default" ]; then
+      ln -sfn "/run/php/php$VER-fpm.sock" /run/php/php-fpm.sock
+      ln -sf "/usr/bin/php$VER" /usr/local/bin/php
+      echo "default php -> $VER"
+    fi
+    ;;
+
+  node)
+    export NVM_DIR=/root/.nvm
+    if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+      apt_prepare
+      curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+    fi
+    case "$ACTION" in
+      install)
+        bash -lc ". \"$NVM_DIR/nvm.sh\" && nvm install \"$VER\""
+        if ! bash -lc ". \"$NVM_DIR/nvm.sh\" && command -v pm2 >/dev/null 2>&1"; then
+          bash -lc ". \"$NVM_DIR/nvm.sh\" && nvm alias default \"$VER\" >/dev/null && npm install -g pm2"
+        fi
+        echo "Node $VER installed"
+        ;;
+      uninstall)
+        bash -lc ". \"$NVM_DIR/nvm.sh\" && nvm uninstall \"$VER\"" || true
+        echo "Node $VER removed"
+        ;;
+      default)
+        bash -lc ". \"$NVM_DIR/nvm.sh\" && nvm alias default \"$VER\""
+        echo "default node -> $VER"
+        ;;
+    esac
+    ;;
+
+  go)
+    DEST="/root/.gvm/versions/go$VER"
+    case "$ACTION" in
+      install)
+        apt_prepare
+        mkdir -p /root/.gvm/versions
+        curl -fL "https://go.dev/dl/go$VER.linux-arm64.tar.gz" -o /tmp/go.tar.gz
+        rm -rf "$DEST"
+        mkdir -p "$DEST"
+        tar -xzf /tmp/go.tar.gz -C "$DEST" --strip-components=1
+        rm -f /tmp/go.tar.gz
+        ln -sfn "$DEST" /root/.gvm/current
+        echo "Go $VER installed"
+        ;;
+      uninstall)
+        rm -rf "$DEST"
+        echo "Go $VER removed"
+        ;;
+      default)
+        ln -sfn "$DEST" /root/.gvm/current
+        ln -sf "$DEST/bin/go" /usr/local/bin/go
+        ln -sf "$DEST/bin/gofmt" /usr/local/bin/gofmt
+        echo "default go -> $VER"
+        ;;
+    esac
+    ;;
+
+  python)
+    export PATH=/root/.local/bin:$PATH
+    if [ ! -x /root/.local/bin/uv ]; then
+      apt_prepare
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+    fi
+    case "$ACTION" in
+      install)
+        /root/.local/bin/uv python install "$VER"
+        echo "Python $VER installed"
+        ;;
+      uninstall)
+        /root/.local/bin/uv python uninstall "$VER" || true
+        echo "Python $VER removed"
+        ;;
+      default)
+        echo "Python versions are selected per project; no global default."
+        ;;
+    esac
+    ;;
+
+  caddy)
+    case "$ACTION" in
+      install)
+        apt_prepare
+        CADDY_VER="${VER:-2.10.0}"
+        curl -fL "https://github.com/caddyserver/caddy/releases/download/v$CADDY_VER/caddy_${CADDY_VER}_linux_arm64.tar.gz" \
+          -o /tmp/caddy.tar.gz
+        tar -xzf /tmp/caddy.tar.gz -C /usr/local/bin caddy
+        chmod +x /usr/local/bin/caddy
+        rm -f /tmp/caddy.tar.gz
+        mkdir -p /etc/caddy
+        if [ ! -f /etc/caddy/Caddyfile ]; then
+          cat > /etc/caddy/Caddyfile <<'EOF'
+:8080 {
+	root * /var/www/html
+	encode gzip
+	php_fastcgi unix//run/php/php-fpm.sock
+	file_server
+}
+EOF
+        fi
+        echo "Caddy $CADDY_VER installed"
+        ;;
+      uninstall)
+        rm -f /usr/local/bin/caddy
+        echo "Caddy removed"
+        ;;
+    esac
+    ;;
+
+  mariadb)
+    case "$ACTION" in
+      install)
+        apt_prepare
+        apt-get install -y --no-install-recommends mariadb-server
+        mkdir -p /run/mysqld /var/lib/mysql /etc/mysql/mariadb.conf.d
+        if [ ! -d /var/lib/mysql/mysql ]; then
+          mariadb-install-db --user=root --datadir=/var/lib/mysql --skip-test-db || true
+        fi
+        cat > /etc/mysql/mariadb.conf.d/99-androidvps.cnf <<'EOF'
+[mysqld]
+bind-address = 127.0.0.1
+innodb_use_native_aio = 0
+skip-name-resolve
+EOF
+        echo "MariaDB installed"
+        ;;
+      uninstall)
+        apt-get purge -y mariadb-server mariadb-client || true
+        apt-get autoremove -y || true
+        echo "MariaDB removed (data kept in /var/lib/mysql)"
+        ;;
+    esac
+    ;;
+
+  postgres)
+    case "$ACTION" in
+      install)
+        apt_prepare
+        apt-get install -y --no-install-recommends postgresql
+        echo "PostgreSQL installed"
+        ;;
+      uninstall)
+        apt-get purge -y postgresql postgresql-common || true
+        apt-get autoremove -y || true
+        echo "PostgreSQL removed (data kept in /var/lib/postgresql)"
+        ;;
+    esac
+    ;;
+
+  ssh)
+    case "$ACTION" in
+      install)
+        apt_prepare
+        apt-get install -y --no-install-recommends openssh-server
+        mkdir -p /run/sshd /root/.ssh
+        chmod 700 /root/.ssh
+        ssh-keygen -A
+        echo "OpenSSH installed"
+        ;;
+      uninstall)
+        apt-get purge -y openssh-server || true
+        apt-get autoremove -y || true
+        echo "OpenSSH removed"
+        ;;
+    esac
+    ;;
+
+  supervisor)
+    case "$ACTION" in
+      install)
+        apt_prepare
+        apt-get install -y --no-install-recommends supervisor
+        mkdir -p /etc/supervisor/conf.d /var/log/supervisor
+        cat > /etc/supervisor/supervisord.conf <<'EOF'
+[unix_http_server]
+file=/run/supervisor.sock
+chmod=0700
+
+[supervisord]
+logfile=/var/log/supervisor/supervisord.log
+pidfile=/run/supervisord.pid
+nodaemon=false
+
+[rpcinterface:supervisor]
+supervisor.rpcinterface_factory = supervisor.rpcinterface:make_main_rpcinterface
+
+[supervisorctl]
+serverurl=unix:///run/supervisor.sock
+
+[include]
+files = /etc/supervisor/conf.d/*.conf
+EOF
+        echo "Supervisor installed"
+        ;;
+      uninstall)
+        apt-get purge -y supervisor || true
+        apt-get autoremove -y || true
+        echo "Supervisor removed"
+        ;;
+    esac
+    ;;
+
+  *)
+    echo "Unknown runtime: $KIND" >&2
+    exit 2
+    ;;
+esac

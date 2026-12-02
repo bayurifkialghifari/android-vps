@@ -1,0 +1,30 @@
+AndroidVPS
+Copyright (C) 2026 Karuhun Developer
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with this
+program. If not, see <https://www.gnu.org/licenses/>.
+
+Bundled components
+------------------
+
+proot and proot-loader
+  Source: https://github.com/sudiptacmd/homedroid (app/src/main/jniLibs/arm64-v8a)
+  Upstream: https://github.com/proot-me/proot
+  License: GPL-2.0-or-later
+  The Tar extractor in core/Tar.kt is adapted from Homedroid (GPL-3.0).
+
+cloudflared
+  Source: https://github.com/cloudflare/cloudflared
+  License: Apache-2.0
+
+Debian root filesystem
+  Source: https://github.com/EXALAB/Anlinux-Resources
+  License: Debian's own (free software); downloaded at runtime, not bundled.
