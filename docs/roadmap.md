@@ -56,7 +56,10 @@
 
 ## v0.4.1 — schedules
 
-- Cron-like scheduled commands inside Debian.
+- Cron-backed scheduled jobs in Services → Schedules: five-field schedules, presets,
+  per-job working directory, pause/resume, run now, and output logs.
+- Debian cron installed on demand and supervised with the server; `cron` is also part of
+  the stack installer.
 
 ## v0.5.0 — hardening
 

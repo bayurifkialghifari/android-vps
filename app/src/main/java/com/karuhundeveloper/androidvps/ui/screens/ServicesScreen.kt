@@ -76,14 +76,15 @@ fun ServicesScreen(state: ServerState, controller: ServerController) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            ScreenTitle("Services", "Supervised processes and switchable language runtimes.")
+            ScreenTitle("Services", "Supervised processes, runtimes, databases and schedules.")
             Spacer(Modifier.height(14.dp))
-            SegmentedRow(listOf("Processes", "Runtimes", "Databases"), mode) { mode = it }
+            SegmentedRow(listOf("Processes", "Runtimes", "Databases", "Schedules"), mode) { mode = it }
         }
         when (mode) {
             0 -> ServicesList(state, controller)
             1 -> RuntimesList(controller)
-            else -> DatabasesList(state, controller)
+            2 -> DatabasesList(state, controller)
+            else -> SchedulesSection(state, controller)
         }
     }
 }

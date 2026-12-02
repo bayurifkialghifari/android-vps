@@ -41,6 +41,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 - **Health checks**: running projects show an HTTP status code and latency.
 - **Operations**: disk usage per project, size-based log rotation, project manifest
   export/import, and one-file backups of project folders plus MariaDB dumps.
+- **Scheduled jobs**: cron commands managed from Services → Schedules, with presets,
+  pause/resume, run now, and per-job logs.
 - **In-app updates**: check GitHub Releases, download the APK, verify its checksum, and
   open the system installer. Settings also shows the changelog.
 - **Battery/Wi-Fi locks** so the server keeps running with the screen off.
@@ -100,6 +102,7 @@ are required for that.
 | [docs/runtimes.md](docs/runtimes.md) | PHP, Node, Go, Python, Caddy, databases, SSH |
 | [docs/projects.md](docs/projects.md) | Project model, process modes, generated files |
 | [docs/backup.md](docs/backup.md) | Backups, restore, and manifest export |
+| [docs/schedules.md](docs/schedules.md) | Cron jobs, schedule format, job logs |
 | [docs/tunnel.md](docs/tunnel.md) | Cloudflare Tunnel setup and security |
 | [docs/building.md](docs/building.md) | Build, sign, CI, project layout |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and fixes |
@@ -124,6 +127,7 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 │   ├── ProjectManager.kt    project definitions and generated config
 │   ├── DatabaseManager.kt   MariaDB databases, users, and credentials
 │   ├── BackupManager.kt     project + database archives, manifest restore
+│   ├── ScheduleManager.kt   cron jobs, runner scripts, job logs
 │   ├── HealthMonitor.kt     HTTP probes for running projects
 │   ├── Updater.kt           GitHub release check, APK download, changelog
 │   └── ServerController.kt  state, stack install, supervisor
@@ -159,6 +163,8 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 | <img src="docs/screenshots/tunnel.png" width="320" alt="Cloudflare Tunnel connector, account and tunnel selection"> | <img src="docs/screenshots/tunnel-routes.png" width="320" alt="Public routes mapping hostnames to local project ports"> |
 | **Settings** | |
 | <img src="docs/screenshots/settings.png" width="320" alt="Settings with update checks and changelog"> | |
+| **Schedules** | |
+| <img src="docs/screenshots/schedules.png" width="320" alt="Scheduled cron jobs with presets, run now, and per-job logs"> | |
 
 Screenshots are from a Lenovo TB320FC running Android 15.
 

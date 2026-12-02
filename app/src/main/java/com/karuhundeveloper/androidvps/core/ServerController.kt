@@ -88,6 +88,7 @@ class ServerController(private val ctx: Context) {
 
     val runtimes = RuntimeManager(ctx, paths, proot, rootfs)
     val projects = ProjectManager(ctx, paths, proot, runtimes, rootfs)
+    val schedules = ScheduleManager(paths, proot, rootfs)
     val databases = DatabaseManager(ctx, paths, proot)
     val backups = BackupManager(paths, proot, projects, rootfs)
     val tunnels = TunnelManager(ctx, paths, secrets)
@@ -124,6 +125,12 @@ class ServerController(private val ctx: Context) {
         }
         projects.onChanged = { change, id -> handleProjectChange(change, id) }
         projects.onStopService = { id -> stopService(id) }
+        schedules.onChanged = {
+            reconcile()
+            if (_state.value.running && schedules.jobs.value.any { it.enabled }) {
+                startService("cron")
+            }
+        }
         runtimes.onChanged = {
             reconcile()
             scope.launch { databases.refresh() }
@@ -314,6 +321,7 @@ class ServerController(private val ctx: Context) {
         rootfs.refresh()
         prepareRuntime()
         Logs.rotateAll(File(paths.rootfs, "var/log/nginx"))
+        schedules.writeCronFiles()
         projects.ensureConfigs()
         reconcile()
         _state.update { it.copy(running = true, localIp = localIp(), error = null) }
@@ -387,6 +395,12 @@ class ServerController(private val ctx: Context) {
         appendLine()
         appendLine("== project operations ==")
         projects.log.value.forEach(::appendLine)
+        appendLine()
+        appendLine("== scheduled jobs ==")
+        appendLine("cron=${schedules.cronInstalled} jobs=${schedules.jobs.value.size}")
+        schedules.jobs.value.forEach {
+            appendLine("${it.name} schedule=${it.schedule} enabled=${it.enabled} wd=${it.workdir} cmd=${it.command}")
+        }
         appendLine()
         appendLine("== tunnel routes ==")
         val tunnelState = tunnels.state.value
@@ -516,7 +530,8 @@ class ServerController(private val ctx: Context) {
         for (dir in listOf(
             "run/php", "run/mysqld", "run/sshd", "var/log/nginx", "var/www/html",
             "var/lib/mysql", "root/app", "etc/nginx/conf.d", "etc/caddy/conf.d",
-            "root/.avps/workers", "root/.avps/logs", "etc/supervisor/conf.d",
+            "root/.avps/workers", "root/.avps/logs", "root/.avps/logs/jobs", "root/.avps/jobs",
+            "etc/supervisor/conf.d", "etc/cron.d",
         )) {
             File(paths.rootfs, dir).mkdirs()
         }
@@ -610,6 +625,15 @@ class ServerController(private val ctx: Context) {
                     "--innodb-use-native-aio=0",
                 ),
             )
+        }
+        if (schedules.cronInstalled) {
+            val active = schedules.jobs.value.count { it.enabled }
+            if (active > 0) {
+                defs += ServiceDef(
+                    "cron", "Cron", "Scheduled jobs · $active active", null,
+                    listOf("/usr/sbin/cron", "-f"),
+                )
+            }
         }
         if (settings.sshEnabled && File(paths.rootfs, "usr/sbin/sshd").exists()) {
             defs += ServiceDef(

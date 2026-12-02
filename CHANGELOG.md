@@ -4,6 +4,22 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-02
+
+### Added
+
+- **Scheduled jobs**: a new Services → Schedules tab runs cron commands inside Debian.
+  Each job has a name, a five-field cron schedule, a command, and a working directory.
+  Presets cover every minute, every five minutes, hourly, daily, weekly, and monthly.
+- Jobs can be paused, run on demand, and inspected through a per-job output log.
+- Debian's `cron` package is installed on demand and supervised with the rest of the stack;
+  it starts and stops with the server and rereads `/etc/cron.d` automatically.
+- `cron` is part of the stack installer for new installs.
+
+### Changed
+
+- App version is now 0.4.1 (versionCode 7).
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

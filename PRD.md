@@ -179,7 +179,8 @@ target: install once, start services, add projects, and publish them.
 | 2 | Project manager, PM2, supervisor workers, per-project ports | Done |
 | 3 | Tunnel routing UI, health checks, monitoring polish | Done |
 | 4 | Disk usage, log rotation, manifest, backup/restore, SSH key fix | Done |
-| 5 | Scheduled jobs, PostgreSQL supervision, signed releases | Planned |
+| 5 | Scheduled jobs with cron, per-job logs | Done |
+| 6 | PostgreSQL supervision, signed releases, accessibility pass | Planned |
 
 ## Open questions
 

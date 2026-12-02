@@ -109,6 +109,18 @@ mariadb --defaults-extra-file=/root/.avps/mariadb.cnf
 If that file is missing, remove and reinstall MariaDB from Runtimes. The data directory is
 kept.
 
+## A scheduled job did not run
+
+- The server must be running; cron is started and stopped with the server.
+- The first job installs the `cron` package. Watch for **Installing cron…** in
+  Services → Schedules.
+- Cron has a one-minute resolution. A job scheduled for `* * * * *` first runs at the next
+  minute boundary, not immediately.
+- Open **Log** on the job. If it is empty, check that the cron service is **Running** under
+  Services → Processes.
+- Run the same command in the Terminal as root, from the job's working directory. Most
+  failures are a missing file or a command that is not on `PATH`.
+
 ## The in-app update does not install
 
 - Allow **Install unknown apps** for AndroidVPS when prompted.

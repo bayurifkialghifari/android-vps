@@ -88,7 +88,8 @@ Status legend: **Working** · **Beta** · **Planned**
 | Manifest export/import | Working | Settings → Projects, JSON |
 | Project backup | Working | `.tar.gz` with manifest and MariaDB dumps |
 | Restore | Working | Validates paths, merges files, reimports the manifest |
-| Scheduled jobs | Planned | v0.4.1 |
+| Scheduled jobs | Working | Services → Schedules, backed by Debian cron |
+| Job logs and run now | Working | Per-job output under `/root/.avps/logs/jobs` |
 
 ## Developer experience
 
