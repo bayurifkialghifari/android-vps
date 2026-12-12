@@ -880,6 +880,7 @@ class ServerController(private val ctx: Context) {
             "server.js",
             "app.py",
             "/root/projects/",
+            "/mnt/projects/",
         )
     }
 }

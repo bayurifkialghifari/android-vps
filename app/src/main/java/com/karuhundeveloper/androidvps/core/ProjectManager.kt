@@ -1,6 +1,8 @@
 package com.karuhundeveloper.androidvps.core
 
 import android.content.Context
+import android.os.Build
+import android.os.Environment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +32,11 @@ enum class ProjectMode(val label: String, val key: String) {
     SUPERVISOR("Supervisor", "supervisor"),
 }
 
+enum class ProjectStorage(val label: String, val key: String) {
+    INTERNAL("App storage", "internal"),
+    SHARED("Shared storage", "shared"),
+}
+
 enum class ProjectChange { CREATED, STARTED, STOPPED, RESTARTED, REMOVED, UPDATED, REFRESHED }
 
 data class Project(
@@ -46,6 +53,7 @@ data class Project(
     val enabled: Boolean,
     val gitUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    val storage: ProjectStorage = ProjectStorage.INTERNAL,
 ) {
     val serviceId: String get() = "project:$id"
     val isSite: Boolean get() = mode == ProjectMode.SITE
@@ -104,8 +112,18 @@ class ProjectManager(
         webRoot: String,
         command: String,
         gitUrl: String,
+        storage: ProjectStorage = ProjectStorage.INTERNAL,
     ): String? {
         if (!rootfs.installed) return "Install Debian first."
+        if (storage == ProjectStorage.SHARED) {
+            if (!sharedStorageSupported()) return "Shared storage needs Android 11 or newer."
+            if (!sharedStorageReady()) {
+                return "Allow all-files access in Settings → Projects first."
+            }
+            if (!paths.sharedProjects.exists() && !paths.sharedProjects.mkdirs()) {
+                return "Could not create ${paths.sharedProjects.path}."
+            }
+        }
         val cleanName = name.trim()
         if (cleanName.isBlank()) return "Give the project a name."
         if (cleanName.length > 48) return "Keep the name under 48 characters."
@@ -134,17 +152,18 @@ class ProjectManager(
             slug = slug,
             runtime = runtime,
             version = version.trim(),
-            path = "/root/projects/$slug",
+            path = guestProjectPath(slug, storage),
             webRoot = safeWebRoot,
             command = cleanCommand,
             port = safePort,
             mode = normalizedMode,
             enabled = false,
             gitUrl = gitUrl.trim(),
+            storage = storage,
         )
 
-        val dir = File(paths.rootfs, "root/projects/$slug")
-        dir.mkdirs()
+        val dir = projectDir(project)
+        if (!dir.exists() && !dir.mkdirs()) return "Could not create ${project.path}."
         if (project.gitUrl.isBlank()) scaffold(project, dir)
         _projects.update { it + project }
         save()
@@ -196,7 +215,7 @@ class ProjectManager(
         if (existing.enabled && existing.hasProcess) onStopService?.invoke(existing.serviceId)
         removeSite(existing)
         removeWorker(existing)
-        File(paths.rootfs, "root/projects/${existing.slug}/ecosystem.config.js").delete()
+        File(projectDir(existing), "ecosystem.config.js").delete()
 
         val updated = existing.copy(
             name = cleanName,
@@ -278,7 +297,7 @@ class ProjectManager(
             val usage = mutableMapOf<String, Long>()
             runCatching {
                 proot.run(
-                    listOf("/bin/sh", "-c", "du -sk /root/projects/* 2>/dev/null"),
+                    listOf("/bin/sh", "-c", "du -sk /root/projects/* /mnt/projects/* 2>/dev/null"),
                 ) { line ->
                     val parts = line.trim().split(Regex("\\s+"), limit = 2)
                     if (parts.size == 2) {
@@ -391,7 +410,7 @@ class ProjectManager(
     }
 
     private fun writeEcosystem(project: Project) {
-        val dir = File(paths.rootfs, "root/projects/${project.slug}")
+        val dir = projectDir(project)
         dir.mkdirs()
         val parts = splitCommand(render(project))
         val script = jsString(parts.firstOrNull() ?: "npm")
@@ -730,6 +749,27 @@ class ProjectManager(
         return if (project.webRoot == ".") base else "$base/${project.webRoot}"
     }
 
+    /** Android-side directory that holds the project files. */
+    fun projectDir(project: Project): File =
+        if (project.storage == ProjectStorage.SHARED) {
+            File(paths.sharedProjects, project.slug)
+        } else {
+            File(paths.rootfs, "root/projects/${project.slug}")
+        }
+
+    /** Human-readable host path for the project folder. */
+    fun hostPath(project: Project): String = projectDir(project).path
+
+    fun sharedStorageSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+    fun sharedStorageReady(): Boolean =
+        sharedStorageSupported() && Environment.isExternalStorageManager()
+
+    fun sharedProjectRoot(): String = paths.sharedProjects.path
+
+    private fun guestProjectPath(slug: String, storage: ProjectStorage): String =
+        if (storage == ProjectStorage.SHARED) "/mnt/projects/$slug" else "/root/projects/$slug"
+
     private fun uniqueSlug(name: String): String {
         val base = name.lowercase()
             .replace(Regex("[^a-z0-9]+"), "-")
@@ -782,6 +822,15 @@ class ProjectManager(
         if (imported.map { it.slug }.distinct().size != imported.size) {
             return "The manifest has duplicate project folders."
         }
+        if (imported.any { !it.slug.matches(SLUG_PATTERN) }) {
+            return "The manifest has an invalid project folder name."
+        }
+        if (imported.any { it.path != guestProjectPath(it.slug, it.storage) }) {
+            return "The manifest points a project outside the project folders."
+        }
+        if (imported.any { it.storage == ProjectStorage.SHARED } && !sharedStorageReady()) {
+            return "This manifest uses shared storage. Allow all-files access in Settings → Projects first."
+        }
         val ports = imported.filter { it.mode != ProjectMode.SUPERVISOR }.map { it.port }
         if (ports.any { it !in 1024..65535 || it in RESERVED_PORTS }) {
             return "The manifest has an invalid or reserved port."
@@ -822,6 +871,7 @@ class ProjectManager(
                     put("enabled", p.enabled)
                     put("gitUrl", p.gitUrl)
                     put("createdAt", p.createdAt)
+                    put("storage", p.storage.key)
                 },
             )
         }
@@ -837,13 +887,16 @@ class ProjectManager(
                 ?: ProjectRuntime.STATIC
             val mode = ProjectMode.entries.firstOrNull { it.key == o.optString("mode") }
                 ?: ProjectMode.SITE
+            val path = o.optString("path", "/root/projects/${o.getString("slug")}")
+            val storage = ProjectStorage.entries.firstOrNull { it.key == o.optString("storage") }
+                ?: if (path.startsWith("/mnt/projects/")) ProjectStorage.SHARED else ProjectStorage.INTERNAL
             list += Project(
                 id = o.getString("id"),
                 name = o.getString("name"),
                 slug = o.getString("slug"),
                 runtime = runtime,
                 version = o.optString("version"),
-                path = o.optString("path", "/root/projects/${o.getString("slug")}"),
+                path = path,
                 webRoot = o.optString("webRoot", "."),
                 command = o.optString("command"),
                 port = o.optInt("port"),
@@ -851,6 +904,7 @@ class ProjectManager(
                 enabled = o.optBoolean("enabled", false),
                 gitUrl = o.optString("gitUrl"),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                storage = storage,
             )
         }
         return list
@@ -890,5 +944,6 @@ class ProjectManager(
 
     companion object {
         private val RESERVED_PORTS = setOf(8080, 3000, 2222, 3306, 5432, 2019)
+        private val SLUG_PATTERN = Regex("[a-z0-9][a-z0-9-]{0,47}")
     }
 }

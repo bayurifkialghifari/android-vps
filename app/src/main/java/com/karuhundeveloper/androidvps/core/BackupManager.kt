@@ -56,6 +56,7 @@ class BackupManager(
             tar -czf "${'$'}B/${name}" \
               --exclude='*/node_modules' --exclude='*/vendor' --exclude='*/.git' \
               -C /root/projects . \
+              ${'$'}([ -d /mnt/projects ] && echo "-C /mnt/projects .") \
               -C "${'$'}B/stage" manifest.json db
             echo "DBS=${'$'}(ls -1 "${'$'}B/stage/db" 2>/dev/null | wc -l)"
             rm -rf "${'$'}B/stage"
@@ -166,8 +167,39 @@ class BackupManager(
         val error = projects.importManifest(manifest.readText())
         if (error != null) return@withContext Result.failure(IllegalStateException(error))
 
+        // Shared-storage projects are backed up beside internal ones. Move their restored
+        // folders to the external root after the manifest says which ones are shared.
+        val sharedSlugs = projects.state.value
+            .filter { it.storage == ProjectStorage.SHARED }
+            .map { it.slug }
+        if (sharedSlugs.isNotEmpty()) {
+            val move = buildString {
+                appendLine("set -e")
+                appendLine("mkdir -p /mnt/projects")
+                for (slug in sharedSlugs) {
+                    val q = shQuote("/root/projects/$slug")
+                    val dest = shQuote("/mnt/projects/$slug")
+                    appendLine("if [ -d $q ]; then")
+                    appendLine("  mkdir -p $dest")
+                    appendLine("  cp -a $q/. $dest/")
+                    appendLine("  rm -rf $q")
+                    appendLine("fi")
+                }
+            }
+            val moveOutput = StringBuilder()
+            val moveCode = proot.shell(move) { line -> if (line.isNotBlank()) moveOutput.appendLine(line) }
+            if (moveCode != 0) {
+                val detail = moveOutput.toString().trim().takeLast(300)
+                return@withContext Result.failure(
+                    IllegalStateException(if (detail.isBlank()) "Could not move shared projects." else detail),
+                )
+            }
+        }
+
         runCatching { File(paths.rootfs, "root/.avps/restore").deleteRecursively() }
         runCatching { staged.delete() }
         Result.success(Unit)
     }
+
+    private fun shQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }

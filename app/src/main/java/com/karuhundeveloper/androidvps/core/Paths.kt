@@ -1,6 +1,7 @@
 package com.karuhundeveloper.androidvps.core
 
 import android.content.Context
+import android.os.Environment
 import java.io.File
 
 /**
@@ -14,6 +15,7 @@ class Paths(ctx: Context) {
     val files: File = ctx.filesDir
     val rootfs: File = File(files, "debian")
     val shared: File = File(files, "shared")
+    val sharedProjects: File = File(Environment.getExternalStorageDirectory(), "AndroidVPS/projects")
     val scripts: File = File(shared, "scripts")
     val logs: File = File(files, "logs")
     val tmp: File = File(ctx.cacheDir, "tmp")
@@ -22,5 +24,7 @@ class Paths(ctx: Context) {
 
     fun ensure() {
         for (dir in listOf(shared, scripts, logs, tmp)) dir.mkdirs()
+        // Only succeeds after the user grants all-files access; harmless otherwise.
+        runCatching { sharedProjects.mkdirs() }
     }
 }

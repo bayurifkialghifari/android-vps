@@ -27,6 +27,9 @@ class Proot(private val ctx: Context, private val paths: Paths) {
         )
         for (bind in BINDS) addAll(listOf("-b", bind))
         addAll(listOf("-b", "${paths.shared.path}:/mnt/shared"))
+        if (paths.sharedProjects.isDirectory) {
+            addAll(listOf("-b", "${paths.sharedProjects.path}:/mnt/projects"))
+        }
         add("/usr/bin/env")
         add("-i")
         for ((k, v) in BASE_ENV + env) add("$k=$v")
