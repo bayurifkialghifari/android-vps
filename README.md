@@ -84,6 +84,35 @@ install v0.6.0. Uninstalling deletes Debian, projects, and databases.
 6. **Tunnel** — paste the connector token, or add an API token and pick a tunnel then tap
    **Use this tunnel for the connector**. Add hostname → port routes and apply them.
 
+## Connect an AI agent (MCP)
+
+v0.8.0 can expose a [Model Context Protocol](https://modelcontextprotocol.io) server so an
+AI client on the same network can inspect and manage the stack. It is off by default.
+
+1. Install Debian, install the stack, and tap **Start server** on Home.
+2. Open **Settings → MCP server** and turn on **MCP server**.
+3. Turn on **Allow LAN access**, then copy the endpoint (`http://<phone-ip>:8790/mcp`) and
+   the bearer token.
+4. Add them to your client. Claude Code:
+
+   ```sh
+   claude mcp add --transport http androidvps http://192.168.1.10:8790/mcp \
+     --header "Authorization: Bearer <token>"
+   ```
+
+5. Test from the laptop:
+
+   ```sh
+   curl -s http://192.168.1.10:8790/mcp \
+     -H "Authorization: Bearer <token>" \
+     -H "Content-Type: application/json" \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+   ```
+
+If the browser shows `405 Method Not Allowed`, the endpoint is reachable; MCP only accepts
+`POST`. See [docs/mcp.md](docs/mcp.md) for Cursor and VS Code configs, stdio bridges, ADB
+forwarding, the tool list, security notes, and troubleshooting.
+
 ## Build
 
 ```powershell
