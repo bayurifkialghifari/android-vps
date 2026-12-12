@@ -11,6 +11,8 @@ import java.io.File
  *
  * The shell runs under `script`, which gives it a real PTY even though the app talks to it
  * through pipes. Line editing, colours and curses programs therefore behave normally.
+ * ANSI sequences are kept in the buffer and rendered by the terminal view; only the current
+ * line is rewritten on `\r` so progress bars do not flood the transcript.
  */
 class TerminalSession(private val proot: Proot, private val paths: Paths) {
     private val _lines = MutableStateFlow(listOf("AndroidVPS terminal", ""))
@@ -20,7 +22,6 @@ class TerminalSession(private val proot: Proot, private val paths: Paths) {
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
     private val lock = Any()
-    private val partial = StringBuilder()
     private var process: Process? = null
     private var reader: Thread? = null
 
@@ -90,40 +91,56 @@ class TerminalSession(private val proot: Proot, private val paths: Paths) {
 
     private fun appendLine(text: String) = append("$text\n")
 
+    /**
+     * Applies raw PTY output to the line buffer.
+     *
+     * `\r` rewrites the current line (progress output), `\b` deletes the last character, and
+     * `\n` starts a new line. ANSI escape sequences stay in the buffer for the view to parse.
+     */
     private fun append(chunk: String) {
-        synchronized(partial) {
-            partial.append(chunk.replace("\r\n", "\n").replace('\r', '\n'))
-            val text = partial.toString()
-            val cut = text.lastIndexOf('\n')
-            if (cut < 0) {
-                val tail = stripAnsi(text)
-                _lines.update { old ->
-                    val base = if (old.isNotEmpty()) old.dropLast(1) else old
-                    (base + tail).takeLast(MAX_LINES)
+        if (chunk.isEmpty()) return
+        val text = chunk.replace("\r\n", "\n")
+        _lines.update { old ->
+            val out = ArrayList<String>(old.size + 8)
+            if (old.isEmpty()) out.add("") else out.addAll(old)
+            val current = StringBuilder(out.last())
+            for (ch in text) {
+                when (ch) {
+                    '\n' -> {
+                        out[out.lastIndex] = current.toString()
+                        out.add("")
+                        current.setLength(0)
+                    }
+                    '\r' -> current.setLength(0)
+                    '\b' -> if (current.isNotEmpty()) current.setLength(current.length - 1)
+                    else -> current.append(ch)
                 }
-                return
             }
-            val completed = text.substring(0, cut).split('\n').map(::stripAnsi)
-            partial.setLength(0)
-            partial.append(text.substring(cut + 1))
-            val tail = stripAnsi(partial.toString())
-            _lines.update { old ->
-                val base = if (old.isNotEmpty()) old.dropLast(1) else old
-                (base + completed + tail).takeLast(MAX_LINES)
-            }
+            out[out.lastIndex] = current.toString()
+            if (out.size > MAX_LINES) out.subList(0, out.size - MAX_LINES).clear()
+            out
         }
     }
 
-    fun sendLine(line: String) = write(line + "\r")
+    /** Sends one or more lines to the shell. Newlines are converted to carriage returns. */
+    fun sendLine(line: String) {
+        val text = line.replace("\r\n", "\n").replace('\r', '\n')
+        if (text.isEmpty()) {
+            write("\r")
+            return
+        }
+        write(text.replace("\n", "\r") + "\r")
+    }
 
     fun sendRaw(data: String) = write(data)
 
     fun clear() {
-        synchronized(partial) {
-            partial.setLength(0)
-            _lines.value = listOf("")
-        }
+        _lines.value = listOf("")
     }
+
+    /** Whole transcript without escape sequences, for the copy action. */
+    fun transcript(): String =
+        _lines.value.joinToString("\n") { stripAnsi(it) }.trimEnd()
 
     private fun write(data: String) {
         val p = process ?: return

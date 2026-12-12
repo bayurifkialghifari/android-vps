@@ -41,4 +41,8 @@ class Settings(ctx: Context) {
     var tunnelMode: String
         get() = prefs.getString("tunnel_mode", "token") ?: "token"
         set(value) = prefs.edit().putString("tunnel_mode", value).apply()
+
+    var terminalFontSize: Int
+        get() = prefs.getInt("terminal_font_size", 13).coerceIn(9, 22)
+        set(value) = prefs.edit().putInt("terminal_font_size", value.coerceIn(9, 22)).apply()
 }

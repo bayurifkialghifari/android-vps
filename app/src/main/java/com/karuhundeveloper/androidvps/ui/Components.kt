@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.karuhundeveloper.androidvps.core.SvcStatus
 import com.karuhundeveloper.androidvps.ui.theme.Accent
@@ -195,12 +197,16 @@ fun EmptyHint(text: String) {
 }
 
 @Composable
-fun TerminalText(text: String) {
+fun TerminalText(
+    text: String,
+    fontSize: TextUnit = MaterialTheme.typography.labelSmall.fontSize,
+) {
+    val styled = remember(text) { ansiAnnotated(text.ifEmpty { " " }) }
     Text(
-        text = text.ifEmpty { " " },
+        text = styled,
         style = MaterialTheme.typography.bodyMedium.copy(
             fontFamily = FontFamily.Monospace,
-            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+            fontSize = fontSize,
         ),
         color = TextPrimary,
     )
