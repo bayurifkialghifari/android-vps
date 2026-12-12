@@ -51,6 +51,13 @@ data class ServerState(
     val sshEnabled: Boolean = false,
     val sshPort: Int = 2222,
     val sshPasswordAuth: Boolean = false,
+    val mcpEnabled: Boolean = false,
+    val mcpPort: Int = 8790,
+    val mcpAllowLan: Boolean = false,
+    val mcpAllowShell: Boolean = false,
+    val mcpRunning: Boolean = false,
+    val mcpEndpoint: String? = null,
+    val mcpError: String? = null,
     val error: String? = null,
 )
 
@@ -94,6 +101,7 @@ class ServerController(private val ctx: Context) {
     val tunnels = TunnelManager(ctx, paths, secrets)
     val health = HealthMonitor(projects)
     val metrics = MetricsSampler(paths) { serverRootPids() }
+    val mcp = McpServer(this)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runners = LinkedHashMap<String, Runner>()
@@ -110,6 +118,10 @@ class ServerController(private val ctx: Context) {
             sshEnabled = settings.sshEnabled,
             sshPort = settings.sshPort,
             sshPasswordAuth = settings.sshPasswordAuth,
+            mcpEnabled = settings.mcpEnabled,
+            mcpPort = settings.mcpPort,
+            mcpAllowLan = settings.mcpAllowLan,
+            mcpAllowShell = settings.mcpAllowShell,
             activity = listOf("Ready. Install Debian to begin."),
         )
     )
@@ -143,6 +155,7 @@ class ServerController(private val ctx: Context) {
         health.start(scope) { _state.value.running }
         killOrphans()
         reconcile()
+        if (settings.mcpEnabled) startMcp()
     }
 
     /** Roots for the CPU sampler: the app process plus every supervised tree. */
@@ -243,6 +256,70 @@ class ServerController(private val ctx: Context) {
             runners["ssh"]?.stop()
             startService("ssh")
         }
+    }
+
+    fun mcpToken(): String {
+        val existing = runCatching { secrets.getString("mcp_token", "").orEmpty() }.getOrDefault("")
+        if (existing.isNotBlank()) return existing
+        return regenerateMcpToken()
+    }
+
+    fun regenerateMcpToken(): String {
+        val random = ByteArray(32)
+        java.security.SecureRandom().nextBytes(random)
+        val token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(random)
+        runCatching { secrets.edit().putString("mcp_token", token).apply() }
+        return token
+    }
+
+    fun setMcpEnabled(enabled: Boolean) {
+        settings.mcpEnabled = enabled
+        _state.update { it.copy(mcpEnabled = enabled) }
+        if (enabled) {
+            startMcp()
+            logActivity("MCP server enabled")
+        } else {
+            stopMcp()
+            logActivity("MCP server disabled")
+        }
+    }
+
+    fun setMcpPort(port: Int) {
+        val safe = port.coerceIn(1024, 65535)
+        if (safe == settings.mcpPort) return
+        settings.mcpPort = safe
+        _state.update { it.copy(mcpPort = safe) }
+        if (settings.mcpEnabled) startMcp()
+    }
+
+    fun setMcpAllowLan(enabled: Boolean) {
+        if (enabled == settings.mcpAllowLan) return
+        settings.mcpAllowLan = enabled
+        _state.update { it.copy(mcpAllowLan = enabled) }
+        if (settings.mcpEnabled) startMcp()
+        logActivity(if (enabled) "MCP server opened to the LAN" else "MCP server is loopback-only")
+    }
+
+    fun setMcpAllowShell(enabled: Boolean) {
+        settings.mcpAllowShell = enabled
+        _state.update { it.copy(mcpAllowShell = enabled) }
+        logActivity(if (enabled) "MCP shell tool enabled" else "MCP shell tool disabled")
+    }
+
+    private fun startMcp() {
+        val error = mcp.start(settings.mcpPort, settings.mcpAllowLan)
+        _state.update {
+            it.copy(
+                mcpRunning = mcp.running.value,
+                mcpEndpoint = mcp.endpoint.value,
+                mcpError = error,
+            )
+        }
+    }
+
+    private fun stopMcp() {
+        mcp.stop()
+        _state.update { it.copy(mcpRunning = false, mcpEndpoint = null, mcpError = null) }
     }
 
     fun installRootfs() {

@@ -4,6 +4,34 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-12
+
+### Added
+
+- **MCP server.** Settings → MCP server exposes a Model Context Protocol endpoint over
+  HTTP at `POST /mcp` using JSON-RPC 2.0. It is off by default, binds to loopback unless
+  **Allow LAN access** is on, and requires a bearer token stored in EncryptedSharedPreferences.
+- Tools cover server status, supervised services, projects and their logs, scheduled jobs,
+  and start/stop actions for services, projects, and the whole stack. **Shell command tool**
+  adds a `run_command` tool that executes as root inside Debian; it is hidden until enabled.
+- Settings → MCP server shows the endpoint, port (1024–65535), LAN and shell toggles, and
+  buttons to copy or rotate the token.
+- Docs: [docs/mcp.md](docs/mcp.md) covers transport, client setup, the tool table, and
+  security limits.
+
+### Changed
+
+- MCP restarts automatically when the port, LAN mode, or enabled state changes, and resumes
+  on app start when it is enabled.
+- App version is now 0.8.0 (versionCode 11).
+
+### Notes
+
+- The MCP transport is plain HTTP. Do not publish the port through Cloudflare Tunnel or a
+  public reverse proxy; enable LAN access only on a network you trust.
+- Connected clients have the same privileges as the app, with no per-call confirmation
+  dialog. Treat the token like an SSH key.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added

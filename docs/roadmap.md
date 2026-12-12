@@ -96,13 +96,22 @@
 - The terminal only auto-scrolls while it is at the bottom, so reading older output is not
   interrupted by new lines.
 
-## Next — v0.8.0 ideas
+## v0.8.0 — MCP server
+
+- Optional Model Context Protocol server over HTTP JSON-RPC at `POST /mcp`, off by default.
+- Loopback-only unless **Allow LAN access** is enabled; every request needs a bearer token
+  kept in EncryptedSharedPreferences, with copy and rotate actions in Settings.
+- Read tools for server status, services, projects, project logs, and schedules; write tools
+  for starting and stopping services, projects, and the whole stack, plus running and
+  pausing scheduled jobs.
+- Opt-in `run_command` tool for root shell access inside Debian, hidden from `tools/list`
+  until **Shell command tool** is enabled.
+
+## Next — v0.9.0 ideas
 
 - Low-memory device testing and tuning (one database at a time, smaller defaults).
 - Localization once the English strings are extracted.
 - Continued device testing across Android versions.
-- An optional MCP server, so AI clients can inspect and manage services, projects, and
-  scheduled jobs through the Model Context Protocol.
 
 ## Ideas, not commitments
 

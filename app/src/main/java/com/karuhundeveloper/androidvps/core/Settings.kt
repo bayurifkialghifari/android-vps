@@ -45,4 +45,20 @@ class Settings(ctx: Context) {
     var terminalFontSize: Int
         get() = prefs.getInt("terminal_font_size", 13).coerceIn(9, 22)
         set(value) = prefs.edit().putInt("terminal_font_size", value.coerceIn(9, 22)).apply()
+
+    var mcpEnabled: Boolean
+        get() = prefs.getBoolean("mcp_enabled", false)
+        set(value) = prefs.edit().putBoolean("mcp_enabled", value).apply()
+
+    var mcpPort: Int
+        get() = prefs.getInt("mcp_port", 8790).coerceIn(1024, 65535)
+        set(value) = prefs.edit().putInt("mcp_port", value.coerceIn(1024, 65535)).apply()
+
+    var mcpAllowLan: Boolean
+        get() = prefs.getBoolean("mcp_allow_lan", false)
+        set(value) = prefs.edit().putBoolean("mcp_allow_lan", value).apply()
+
+    var mcpAllowShell: Boolean
+        get() = prefs.getBoolean("mcp_allow_shell", false)
+        set(value) = prefs.edit().putBoolean("mcp_allow_shell", value).apply()
 }

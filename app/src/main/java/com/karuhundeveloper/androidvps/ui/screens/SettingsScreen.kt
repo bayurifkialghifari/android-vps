@@ -93,6 +93,7 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
     val sshInstalled = runtimes.any { it.kind == RuntimeKind.SSH }
     val caddyInstalled = runtimes.any { it.kind == RuntimeKind.CADDY }
     var portText by remember(state.sshPort) { mutableStateOf(state.sshPort.toString()) }
+    var mcpPortText by remember(state.mcpPort) { mutableStateOf(state.mcpPort.toString()) }
     var manifestMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -513,6 +514,145 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
             }
         }
 
+        SectionHeader("MCP server")
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("MCP server", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text(
+                        when {
+                            !state.mcpEnabled -> "Off. Let AI clients manage projects and services over HTTP."
+                            state.mcpRunning -> "Listening on ${state.mcpEndpoint ?: "port ${state.mcpPort}"}."
+                            else -> "Enabled but not listening. Check the error below."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                }
+                Switch(
+                    checked = state.mcpEnabled,
+                    onCheckedChange = { controller.setMcpEnabled(it) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Enable MCP server"
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AccentInk,
+                        checkedTrackColor = Accent,
+                        uncheckedThumbColor = TextSecondary,
+                        uncheckedTrackColor = SurfaceRaised,
+                    ),
+                )
+            }
+            if (state.mcpEnabled) {
+                state.mcpEndpoint?.let { endpoint ->
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            endpoint,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = Accent,
+                        )
+                        TextButton(onClick = { copy(context, endpoint, "MCP endpoint") }) {
+                            Text("Copy", color = TextSecondary)
+                        }
+                    }
+                    Text(
+                        "MCP client URL. Add the bearer token below as an Authorization header.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                }
+                state.mcpError?.let { error ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(error, style = MaterialTheme.typography.labelSmall, color = Danger)
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = mcpPortText,
+                    onValueChange = { raw -> mcpPortText = raw.filter { it.isDigit() }.take(5) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Port", color = TextSecondary) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Accent,
+                        unfocusedBorderColor = Line,
+                        focusedContainerColor = SurfaceRaised,
+                        unfocusedContainerColor = SurfaceRaised,
+                        cursorColor = Accent,
+                    ),
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Allowed range: 1024–65535. Outbound connections are not affected.",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                    TextButton(
+                        onClick = { mcpPortText.toIntOrNull()?.let(controller::setMcpPort) },
+                        enabled = (mcpPortText.toIntOrNull() ?: 0) in 1024..65535 &&
+                            mcpPortText.toIntOrNull() != state.mcpPort,
+                    ) {
+                        Text("Apply", color = Accent)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    title = "Allow LAN access",
+                    detail = if (state.mcpAllowLan) {
+                        "Listening on all interfaces. Any device on the network needs the token."
+                    } else {
+                        "Loopback only. Use 127.0.0.1 from this phone or an ADB port forward."
+                    },
+                    checked = state.mcpAllowLan,
+                    description = "Allow MCP connections from the local network",
+                    onCheckedChange = { controller.setMcpAllowLan(it) },
+                )
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    title = "Shell command tool",
+                    detail = if (state.mcpAllowShell) {
+                        "run_command can execute anything as root inside Debian. Keep the token private."
+                    } else {
+                        "Disabled. Management tools can still start and stop projects and services."
+                    },
+                    checked = state.mcpAllowShell,
+                    description = "Allow the MCP shell command tool",
+                    onCheckedChange = { controller.setMcpAllowShell(it) },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Bearer token", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                Text(
+                    "Every request must send this token. Rotate it if you share the endpoint by mistake.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { copy(context, controller.mcpToken(), "MCP token") }) {
+                        Text("Copy token", color = Accent)
+                    }
+                    TextButton(
+                        onClick = {
+                            val token = controller.regenerateMcpToken()
+                            copy(context, token, "MCP token")
+                        },
+                    ) {
+                        Text("New token", color = TextSecondary)
+                    }
+                }
+                Text(
+                    "MCP runs while the AndroidVPS process is alive. Keep the server running to stay reachable when the app is in the background.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+            }
+        }
+
         SectionHeader("Web server")
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -756,7 +896,34 @@ fun SettingsScreen(state: ServerState, controller: ServerController) {
     }
 }
 
-private fun copy(context: Context, text: String) {
+private fun copy(context: Context, text: String, label: String = "AndroidVPS") {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText("AndroidVPS", text))
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    description: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            Text(detail, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = description },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = AccentInk,
+                checkedTrackColor = Accent,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = SurfaceRaised,
+            ),
+        )
+    }
 }

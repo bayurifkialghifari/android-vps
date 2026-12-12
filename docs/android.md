@@ -47,6 +47,7 @@ Android apps cannot bind ports below 1024. The defaults are:
 | MariaDB | 3306 (loopback) |
 | PostgreSQL | 5432 (loopback) |
 | SSH | 2222 |
+| MCP server (loopback by default) | 8790 |
 
 Use the tunnel or a reverse proxy for public HTTP/HTTPS.
 

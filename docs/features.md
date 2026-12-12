@@ -104,6 +104,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | In-app update check | Working | GitHub Releases API, APK download and installer |
 | Changelog viewer | Working | Fetched from GitHub, bundled fallback |
 | Diagnostics export | Working | Share activity and service logs |
+| MCP server | Working | Settings → MCP server, HTTP JSON-RPC, bearer token, opt-in shell tool |
 | Crash reporting | Not planned | No telemetry by design |
 
 ## Known limits

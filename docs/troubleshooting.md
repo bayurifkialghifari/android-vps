@@ -19,7 +19,9 @@ Open **Services → Logs** for that service. Common causes:
 
 | Log | Cause | Fix |
 | --- | --- | --- |
-| `Address already in use` | Another process owns the port | Stop the server, then start again |
+| `Address already in use` | Another process owns the port | Stop the server, then start again, or change the port in Settings |
+| MCP returns 401 | Missing or stale bearer token | Copy the token again from Settings → MCP server |
+| MCP refuses connections | MCP is off or bound to loopback | Enable it, then use `adb forward` or allow LAN access |
 | `please specify user and group other than root` | PHP-FPM without `-R` | Update to a build that passes `-R` |
 | `No such file or directory` for a socket | PHP default changed but socket link is stale | Restart the server |
 | `Permission denied` | A binary is not executable | Reinstall the runtime |

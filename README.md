@@ -48,6 +48,9 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
   pause/resume, run now, and per-job logs.
 - **PostgreSQL**: supervised on `127.0.0.1:5432` under the `postgres` user, with a local
   `avps` superuser and credentials in `/root/.avps/postgres.cnf`.
+- **MCP server** (optional): a loopback-first Model Context Protocol endpoint so AI clients
+  can inspect and manage services, projects, logs, and schedules. Bearer token auth, opt-in
+  LAN access, and an opt-in root shell tool.
 - **In-app updates**: check GitHub Releases, download the APK, verify its checksum, and
   open the system installer. Settings also shows the changelog.
 - **Battery/Wi-Fi locks** so the server keeps running with the screen off.
@@ -113,6 +116,7 @@ are required for that.
 | [docs/backup.md](docs/backup.md) | Backups, restore, and manifest export |
 | [docs/schedules.md](docs/schedules.md) | Cron jobs, schedule format, job logs |
 | [docs/tunnel.md](docs/tunnel.md) | Cloudflare Tunnel setup and security |
+| [docs/mcp.md](docs/mcp.md) | MCP server, client setup, tools, and security |
 | [docs/building.md](docs/building.md) | Build, sign, CI, project layout |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and fixes |
 | [docs/roadmap.md](docs/roadmap.md) | Planned releases |
@@ -170,8 +174,8 @@ app/src/main/java/com/karuhundeveloper/androidvps/
 | <img src="docs/screenshots/databases.png" width="320" alt="MariaDB database manager"> | <img src="docs/screenshots/terminal.png" width="320" alt="Terminal with sudo and php -v"> |
 | **Cloudflare Tunnel** | **Public routes** |
 | <img src="docs/screenshots/tunnel.png" width="320" alt="Cloudflare Tunnel connector, account and tunnel selection"> | <img src="docs/screenshots/tunnel-routes.png" width="320" alt="Public routes mapping hostnames to local project ports"> |
-| **Settings** | |
-| <img src="docs/screenshots/settings.png" width="320" alt="Settings with update checks and changelog"> | |
+| **Settings** | **MCP server** |
+| <img src="docs/screenshots/settings.png" width="320" alt="Settings with update checks and changelog"> | <img src="docs/screenshots/mcp.png" width="320" alt="MCP server settings with endpoint, port, LAN and shell toggles, and token actions"> |
 | **Schedules** | |
 | <img src="docs/screenshots/schedules.png" width="320" alt="Scheduled cron jobs with presets, run now, and per-job logs"> | |
 
