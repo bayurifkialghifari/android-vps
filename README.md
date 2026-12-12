@@ -26,11 +26,13 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
 - **Runtime manager**: add and remove PHP 8.1–8.6, Node 18–24, Go, optional Python,
   Caddy, MariaDB, PostgreSQL, OpenSSH, and Supervisor.
 - **Project manager**: PHP, static, Node, Python, Go, and worker projects, each with its
-  own port, generated nginx/Caddy vhost or process definition, and start/stop/logs.
+  own port, generated nginx/Caddy vhost or process definition, and start/stop/logs. Projects
+  can live in app storage or in an opt-in shared folder visible to file managers and ADB.
 - **Supervisor** in a foreground service: start/stop/restart with backoff, per-service
   logs, whole-process-tree kill, and orphan cleanup after a force-stop.
-- **Terminal** with a real PTY (`script`), so bash line editing and colours work. The
-  keyboard sits directly above the input field.
+- **Terminal** with a real PTY (`script`), so bash line editing, ANSI colours, 256-colour
+  output, and true colour work. The keyboard sits directly above the input field; extra keys
+  cover Ctrl C/D/Z/L, Tab, Esc, arrows, Home/End, PgUp/PgDn, paste, and font sizing.
 - **System monitoring**: CPU, RAM, swap, storage, network rates and totals, uptime, process
   count, and a 60-second CPU sparkline.
 - **SSH server** with a configurable port, key auth by default, optional password auth.
@@ -40,7 +42,8 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
   again from Services → Databases.
 - **Health checks**: running projects show an HTTP status code and latency.
 - **Operations**: disk usage per project, size-based log rotation, project manifest
-  export/import, and one-file backups of project folders plus MariaDB dumps.
+  export/import, and one-file backups of app-storage and shared project folders plus MariaDB
+  dumps.
 - **Scheduled jobs**: cron commands managed from Services → Schedules, with presets,
   pause/resume, run now, and per-job logs.
 - **PostgreSQL**: supervised on `127.0.0.1:5432` under the `postgres` user, with a local

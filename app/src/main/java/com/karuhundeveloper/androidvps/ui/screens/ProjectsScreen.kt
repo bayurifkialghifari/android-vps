@@ -3,6 +3,7 @@ package com.karuhundeveloper.androidvps.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,11 +52,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.core.Project
 import com.karuhundeveloper.androidvps.core.ProjectHealth
 import com.karuhundeveloper.androidvps.core.ProjectMode
 import com.karuhundeveloper.androidvps.core.ProjectRuntime
+import com.karuhundeveloper.androidvps.core.ProjectStorage
 import com.karuhundeveloper.androidvps.core.ServerController
 import com.karuhundeveloper.androidvps.core.ServerState
 import com.karuhundeveloper.androidvps.core.SvcStatus
@@ -273,6 +277,7 @@ private fun ProjectCard(
                         if (project.version.isNotBlank()) append(" ${project.version}")
                         append(" · ${project.mode.label}")
                         if (project.urlPort != null) append(" · :${project.port}")
+                        if (project.storage == ProjectStorage.SHARED) append(" · shared")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
@@ -288,6 +293,14 @@ private fun ProjectCard(
             color = TextSecondary,
             maxLines = 1,
         )
+        if (project.storage == ProjectStorage.SHARED) {
+            Text(
+                controller.projects.hostPath(project),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = Accent.copy(alpha = 0.8f),
+                maxLines = 1,
+            )
+        }
         if (!project.isSite && project.command.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(
@@ -398,7 +411,13 @@ private fun ProjectDialog(
     onDismiss: () -> Unit,
 ) {
     val isEdit = project != null
+    val context = LocalContext.current
     var name by remember { mutableStateOf(project?.name.orEmpty()) }
+    var storage by remember { mutableStateOf(project?.storage ?: ProjectStorage.INTERNAL) }
+    var sharedReady by remember { mutableStateOf(controller.projects.sharedStorageReady()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        sharedReady = controller.projects.sharedStorageReady()
+    }
     var runtime by remember { mutableStateOf(project?.runtime ?: ProjectRuntime.PHP) }
     val versions = remember(runtime, project?.id, controller.projects.state.value) {
         val installed = controller.projects.runtimeVersions(runtime)
@@ -432,7 +451,8 @@ private fun ProjectDialog(
 
     val modes = modesFor(runtime)
     val needsVersion = runtime != ProjectRuntime.STATIC && runtime != ProjectRuntime.WORKER
-    val canSave = name.isNotBlank() && (!needsVersion || versions.isNotEmpty())
+    val canSave = name.isNotBlank() && (!needsVersion || versions.isNotEmpty()) &&
+        (isEdit || storage != ProjectStorage.SHARED || sharedReady)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -478,6 +498,67 @@ private fun ProjectDialog(
                                     error = null
                                 },
                             )
+                        }
+                    }
+                }
+
+                if (isEdit) {
+                    FieldLabel("Location")
+                    Text(
+                        "${project?.storage?.label.orEmpty()} · ${project?.path.orEmpty()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary,
+                    )
+                    project?.let {
+                        Text(
+                            controller.projects.hostPath(it),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = TextSecondary,
+                        )
+                    }
+                } else {
+                    FieldLabel("Location")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProjectStorage.entries.forEach { item ->
+                            ChoiceChip(
+                                label = item.label,
+                                selected = storage == item,
+                                onClick = {
+                                    storage = item
+                                    error = null
+                                    if (item == ProjectStorage.SHARED && !sharedReady &&
+                                        controller.projects.sharedStorageSupported()
+                                    ) {
+                                        openAllFilesAccess(context)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    Text(
+                        if (storage == ProjectStorage.SHARED) {
+                            "Files live in ${controller.projects.sharedProjectRoot()}/<folder>. " +
+                                "Visible to file managers, ADB, and Git clients on the phone."
+                        } else {
+                            "Files live inside Debian at /root/projects/<folder>."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                    if (storage == ProjectStorage.SHARED && !sharedReady) {
+                        Text(
+                            if (controller.projects.sharedStorageSupported()) {
+                                "Allow all-files access so Debian can read and write the shared folder."
+                            } else {
+                                "Shared project storage needs Android 11 or newer."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Danger,
+                        )
+                        if (controller.projects.sharedStorageSupported()) {
+                            TextButton(onClick = { openAllFilesAccess(context) }) {
+                                Text("Allow all-files access", color = Accent)
+                            }
                         }
                     }
                 }
@@ -600,7 +681,7 @@ private fun ProjectDialog(
                         placeholder = "https://github.com/user/repo.git",
                     )
                     Text(
-                        "When set, the app clones into /root/projects/<slug> instead of writing a starter app.",
+                        "When set, the app clones into the selected project folder instead of writing a starter app.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                     )
@@ -625,6 +706,7 @@ private fun ProjectDialog(
                             webRoot = webRoot,
                             command = command,
                             gitUrl = gitUrl,
+                            storage = storage,
                         )
                     } else {
                         controller.projects.update(
@@ -745,5 +827,23 @@ private fun openUrl(context: Context, url: String) {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
+    }
+}
+
+private fun openAllFilesAccess(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.onFailure {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 }

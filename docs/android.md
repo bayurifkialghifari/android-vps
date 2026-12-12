@@ -75,8 +75,13 @@ The Settings screen shows and copies this command.
 
 ## Storage
 
-Everything lives in app-private storage. Uninstalling the app deletes Debian, projects,
-and databases. Use the diagnostics export and a project backup before uninstalling.
+Everything lives in app-private storage by default. Uninstalling the app deletes Debian,
+projects, and databases. Use the diagnostics export and a project backup before uninstalling.
+
+Projects can optionally be created on shared storage at
+`/storage/emulated/0/AndroidVPS/projects/`, which survives an uninstall and is reachable
+from a file manager, ADB, or a Git client. Android 11+ requires **All files access** for
+this; the project dialog links to the system page when it is missing.
 
 ## Networking
 
@@ -98,8 +103,11 @@ and databases. Use the diagnostics export and a project backup before uninstalli
 | `WAKE_LOCK` | Keep CPU/Wi-Fi awake |
 | `CHANGE_WIFI_STATE` | Wi-Fi lock |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Battery exemption prompt |
+| `MANAGE_EXTERNAL_STORAGE` | Optional shared project folder (`AndroidVPS/projects`) |
 
-No storage, location, camera, or contacts permissions are requested.
+Location, camera, contacts, and general storage permissions are not requested. All files
+access is only used for the opt-in shared project folder; app-private storage stays the
+default.
 
 ## Tested devices
 

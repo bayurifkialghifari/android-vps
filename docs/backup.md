@@ -5,8 +5,10 @@ AndroidVPS can archive every project into one `.tar.gz` and restore it later. Se
 
 ## What is in a backup
 
-- Every folder under `/root/projects/<slug>`.
-- `manifest.json`: the project list (name, runtime, version, port, command, web root, mode).
+- Every folder under `/root/projects/<slug>` and `/mnt/projects/<slug>`, including projects
+  created on shared storage.
+- `manifest.json`: the project list (name, runtime, version, port, command, web root, mode,
+  and storage location).
 - `db/<database>.sql`: a `mariadb-dump` of each application database, when MariaDB is
   installed and running.
 
@@ -32,7 +34,8 @@ stopped, the backup still succeeds and simply contains no database files.
 3. Project files are **merged** into their folders. Existing files with the same name are
    replaced; files that are not in the archive (for example `vendor/`) are kept.
 4. The archived manifest is imported, so nginx/Caddy/supervisor configs are regenerated and
-   enabled projects start again.
+   enabled projects start again. Projects marked as shared storage are moved from the staging
+   area into `/mnt/projects/<slug>` before their configs are written.
 5. MariaDB dumps are replayed into databases with the same name. Existing tables are
    overwritten by the dump.
 

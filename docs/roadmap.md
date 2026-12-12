@@ -83,11 +83,26 @@
 - Existing debug-signed installs must be backed up and uninstalled once before installing
   v0.6.0.
 
-## Next — v0.7.0 ideas
+## v0.7.0 — shared storage and terminal
+
+- Projects can live on shared storage at `/storage/emulated/0/AndroidVPS/projects`, gated by
+  Android's All files access permission and bind-mounted at `/mnt/projects` inside Debian.
+  Project cards show both the Android and Debian paths.
+- Backups include shared projects and restore moves them back to `/mnt/projects` after
+  importing the manifest.
+- The terminal renders ANSI colours and styles, handles carriage returns and backspaces in
+  place, copies the whole transcript, remembers a 9–22 sp font size, and adds Ctrl D/Z/L,
+  Home, End, PgUp, PgDn, Paste, and font buttons.
+- The terminal only auto-scrolls while it is at the bottom, so reading older output is not
+  interrupted by new lines.
+
+## Next — v0.8.0 ideas
 
 - Low-memory device testing and tuning (one database at a time, smaller defaults).
 - Localization once the English strings are extracted.
 - Continued device testing across Android versions.
+- An optional MCP server, so AI clients can inspect and manage services, projects, and
+  scheduled jobs through the Model Context Protocol.
 
 ## Ideas, not commitments
 

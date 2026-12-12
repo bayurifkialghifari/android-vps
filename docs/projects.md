@@ -14,6 +14,7 @@ Tap **New** and fill in:
 | --- | --- |
 | Name | Display name. Also becomes the folder slug. |
 | Runtime | PHP, Static, Node.js, Python, Go, or Worker. |
+| Location | **App storage** (default, inside Debian) or **Shared storage** (visible to file managers and ADB). |
 | Version | Installed runtime version. Not shown for Static and Worker. |
 | Process mode | Site, Direct, PM2, or Supervisor, depending on the runtime. |
 | Port | 1024–65535. 8080, 3000, 2222, 3306, 5432, and 2019 are reserved. |
@@ -23,6 +24,34 @@ Tap **New** and fill in:
 
 Projects start disabled. Tap **Start** to write the generated configuration and run the
 project. If the server is not running, starting a project starts the whole server.
+
+## Shared storage
+
+By default a project lives at `/root/projects/<slug>` inside Debian, in app-private
+storage. Set **Location → Shared storage** to keep the files somewhere you can reach
+without ADB or root:
+
+```
+/storage/emulated/0/AndroidVPS/projects/<slug>
+```
+
+That folder is bind-mounted into Debian at `/mnt/projects/<slug>`, so the generated nginx,
+PM2, and supervisor configs use the same path the app shows on the card. Both paths are
+printed under the project name.
+
+Android 11 and newer requires the **All files access** permission for this. Tapping
+**Shared storage** opens the system page when the permission is missing; grant it, return
+to the app, and create the project.
+
+Notes:
+
+- The location is chosen at creation time and cannot change in place. Create a new project
+  to move between app and shared storage.
+- Files written from Android (a file manager, ADB push, a Git client) are immediately
+  visible inside Debian. Keep the Android user in mind: files created on the phone are
+  owned by the app's shared-storage group, not by root.
+- **Remove** deletes the project definition and generated config but keeps the folder on
+  both storage types.
 
 ## Editing a project
 
@@ -54,7 +83,8 @@ program is restarted so the new launcher script takes effect immediately.
 
 | File | Purpose |
 | --- | --- |
-| `/root/projects/<slug>/` | Project folder, starter files, or cloned repository |
+| `/root/projects/<slug>/` | App-storage project folder, starter files, or cloned repository |
+| `/mnt/projects/<slug>/` | Shared-storage project folder (shown as `/storage/emulated/0/AndroidVPS/projects/<slug>` in Android) |
 | `/etc/nginx/conf.d/avps-<slug>.conf` | nginx vhost for site projects |
 | `/etc/caddy/conf.d/avps-<slug>.caddy` | Caddy vhost for site projects |
 | `/root/projects/<slug>/ecosystem.config.js` | PM2 app definition |
@@ -109,7 +139,7 @@ The Cloudflare dashboard still decides which public hostname maps to
 - Stopping a project disables it. It stays disabled across app restarts and is not started
   by **Start server** until you enable it again.
 - Removing a project stops its process first, then deletes its definition and generated
-  configuration. Files under `/root/projects/<slug>` are kept on purpose.
+  configuration. Project files under `/root/projects` or `/mnt/projects` are kept on purpose.
 
 ## Logs
 
@@ -124,8 +154,8 @@ The Cloudflare dashboard still decides which public hostname maps to
 ## Disk usage
 
 Each project card shows how much space its folder uses. The measurement runs `du` inside
-Debian, so it counts the real files and not the host-side symlinks. The Projects header
-shows the total for all defined projects.
+Debian on both project roots, so it counts the real files and not the host-side symlinks.
+The Projects header shows the total for all defined projects.
 
 ## Health checks
 
@@ -173,4 +203,6 @@ example an SSH key in `/root/.ssh`.
   the app puts the selected version first on `PATH`.
 - PM2 keeps its own daemon state in `/root/.pm2`. Removing a project does not run
   `pm2 delete`; use the terminal if you need to clean it.
+- Shared storage needs the All files access permission on Android 11+. Without it the app
+  falls back to app storage for new projects.
 - No Docker, systemd, or custom domains without the tunnel.

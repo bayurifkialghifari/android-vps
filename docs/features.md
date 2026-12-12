@@ -13,8 +13,10 @@ Status legend: **Working** · **Beta** · **Planned**
 | Crash restart with backoff | Working | Six attempts, 1 s → 30 s |
 | Live CPU/RAM/storage/network | Working | 1 s sampling, 60 s CPU sparkline |
 | Base CLI tools | Working | `sudo`, `curl`, `wget`, `nano`, `git`, `unzip`, `zip`, `xz`, `procps` |
-| Terminal with a real PTY | Working | `script` + bash, ANSI stripped |
+| Terminal with a real PTY | Working | `script` + bash, ANSI colours and styles |
 | Terminal IME layout | Working | Keyboard sits above the input |
+| Terminal keys and font | Working | Ctrl C/D/Z/L, Tab, Esc, arrows, Home/End, PgUp/PgDn, paste, 9–22 sp |
+| Terminal copy and scrollback | Working | Copy the whole transcript; follows output at the bottom |
 | Full reset | Working | Deletes the rootfs and every project |
 
 ## Web stack
@@ -43,7 +45,7 @@ Status legend: **Working** · **Beta** · **Planned**
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Project list and creation | Working | Runtime, version, command, port, process mode |
+| Project list and creation | Working | Runtime, version, command, port, process mode, app or shared storage |
 | nginx/Caddy site generation | Working | One vhost per project, reloaded on change |
 | PM2 process mode | Working | Per-version `pm2-runtime` |
 | Supervisor workers | Working | Program blocks with process-group stop |
@@ -52,6 +54,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Custom start commands | Working | `{port}`, `{host}`, `{webroot}`, `$PHP_BIN`, npm/pnpm/artisan |
 | Runtime install progress | Working | Scrolls to the live apt log and highlights the running install |
 | Git clone | Working | Depth-1 clone into the project folder |
+| Shared-storage projects | Working | Optional `AndroidVPS/projects` on `/storage/emulated/0`, mounted at `/mnt/projects` |
 | Automatic port allocation | Working | Starts at 8081; reserved ports skipped |
 | HTTP health checks | Working | Status code and latency on each running project card |
 | Laravel one-click preset | Planned | PHP site plus queue worker in one step |
@@ -86,7 +89,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Disk usage per project | Working | `du` inside Debian; total in the Projects header |
 | Log rotation | Working | 2 MB per file, one `.1` kept |
 | Manifest export/import | Working | Settings → Projects, JSON |
-| Project backup | Working | `.tar.gz` with manifest and MariaDB dumps |
+| Project backup | Working | `.tar.gz` with manifest, MariaDB dumps, and shared projects |
 | Restore | Working | Validates paths, merges files, reimports the manifest |
 | Scheduled jobs | Working | Services → Schedules, backed by Debian cron |
 | Job logs and run now | Working | Per-job output under `/root/.avps/logs/jobs` |

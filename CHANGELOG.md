@@ -4,6 +4,40 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- **Projects on shared storage.** New projects can be created at
+  `/storage/emulated/0/AndroidVPS/projects/<slug>` instead of app-private storage. The folder
+  is bind-mounted into Debian at `/mnt/projects/<slug>` and both paths are shown on the
+  project card. Android 11+ uses the All files access permission; the project dialog offers
+  the system grant when it is missing.
+- Backups include shared projects, and restore moves them back into `/mnt/projects` after
+  importing the manifest. The manifest now records each project's storage location.
+- **Terminal ANSI rendering.** Colours, bold, dim, italic, underline, inverse, and
+  strikethrough are rendered instead of stripped. 16, 256, and true-colour SGR sequences are
+  supported.
+- Terminal toolbar actions: copy the whole transcript, hide the keyboard, and restart the
+  session. Output is selectable for partial copies.
+- Terminal key row adds Ctrl D, Ctrl Z, Ctrl L, Home, End, PgUp, PgDn, Paste, A−, and A+.
+  The font size is configurable from 9–22 sp and persisted.
+- The terminal follows new output only while it is scrolled to the bottom.
+
+### Changed
+
+- Progress output that uses `\r` now rewrites the current line; `\b` deletes a character.
+- Project manifest import validates slugs and only accepts `/root/projects/<slug>` or
+  `/mnt/projects/<slug>` paths.
+- App version is now 0.7.0 (versionCode 10).
+
+### Notes
+
+- Shared storage is opt-in at creation time. The location cannot be changed in place; create
+  a new project to move files between app and shared storage.
+- See [docs/projects.md](docs/projects.md), [docs/terminal.md](docs/terminal.md), and
+  [docs/backup.md](docs/backup.md) for details.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added
