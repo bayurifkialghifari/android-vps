@@ -50,8 +50,13 @@ Notes:
 - Files written from Android (a file manager, ADB push, a Git client) are immediately
   visible inside Debian. Keep the Android user in mind: files created on the phone are
   owned by the app's shared-storage group, not by root.
-- **Remove** deletes the project definition and generated config but keeps the folder on
-  both storage types.
+- Android shared storage does not support symlinks. Node.js and Python projects on shared
+  storage therefore keep `node_modules`, `.venv`, and `venv` in app storage
+  (`files/deps/<slug>/`) and bind-mount them over the project paths while Debian runs. The
+  tools keep working normally, but those folders are not listed in a file manager. The
+  rest of the project stays on shared storage.
+- **Remove** deletes the project definition, generated config, and its internal dependency
+  folder, but keeps the project files on both storage types.
 
 ## Editing a project
 
@@ -65,6 +70,23 @@ or start command. Saving is safe while the project runs:
 Runtime and folder cannot change in place; create a new project for a different runtime.
 The slug and folder stay the same when you rename a project. For workers, the supervisor
 program is restarted so the new launcher script takes effect immediately.
+
+## Project terminal
+
+Tap **Terminal** on a project card to open a shell in that project:
+
+- The shell starts in the project folder (`/root/projects/<slug>` or
+  `/mnt/projects/<slug>`).
+- `PATH`, `PORT`, `HOST`, `NODE_ENV`, and `PHP_BIN` are the same values the project
+  process gets, so `npm install`, `python3 -m venv .venv`, `composer install`, and the
+  selected runtime version all work without extra setup.
+- Interactive programs work: run the app by hand and type a bot token or password when it
+  asks. The prompt is a real PTY, like the main Terminal tab.
+- **Close** ends the shell. Long-running processes still belong in **Start** (Direct, PM2)
+  or a Worker project, so they survive backgrounding.
+
+The project terminal is independent from the global Terminal tab; both keep their own
+scrollback while the app is open.
 
 ## Runtime and mode matrix
 
@@ -85,6 +107,7 @@ program is restarted so the new launcher script takes effect immediately.
 | --- | --- |
 | `/root/projects/<slug>/` | App-storage project folder, starter files, or cloned repository |
 | `/mnt/projects/<slug>/` | Shared-storage project folder (shown as `/storage/emulated/0/AndroidVPS/projects/<slug>` in Android) |
+| `files/deps/<slug>/` | Internal `node_modules`, `.venv`, and `venv` for shared projects, bind-mounted into the project |
 | `/etc/nginx/conf.d/avps-<slug>.conf` | nginx vhost for site projects |
 | `/etc/caddy/conf.d/avps-<slug>.caddy` | Caddy vhost for site projects |
 | `/root/projects/<slug>/ecosystem.config.js` | PM2 app definition |
@@ -205,4 +228,7 @@ example an SSH key in `/root/.ssh`.
   `pm2 delete`; use the terminal if you need to clean it.
 - Shared storage needs the All files access permission on Android 11+. Without it the app
   falls back to app storage for new projects.
+- Shared storage does not support symlinks, so Node and Python dependency folders are kept
+  in app storage and hidden from the file manager. Disk usage on the card counts the
+  project folder; dependency trees are counted separately in app storage.
 - No Docker, systemd, or custom domains without the tunnel.

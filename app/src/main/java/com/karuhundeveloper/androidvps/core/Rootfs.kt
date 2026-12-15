@@ -165,7 +165,7 @@ class Rootfs(private val ctx: Context, private val paths: Paths) {
             |export PAGER=less
             |alias ll='ls -alF'
             |alias la='ls -A'
-            |cd /root 2>/dev/null || true
+            |[ "${'$'}PWD" = "/" ] && cd /root 2>/dev/null || true
             |""".trimMargin()
         )
         val bashrc = File(root, "root/.bashrc")

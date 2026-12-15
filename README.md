@@ -27,7 +27,9 @@ A Debian server that lives inside an Android app. No root, no Termux, no aaPanel
   Caddy, MariaDB, PostgreSQL, OpenSSH, and Supervisor.
 - **Project manager**: PHP, static, Node, Python, Go, and worker projects, each with its
   own port, generated nginx/Caddy vhost or process definition, and start/stop/logs. Projects
-  can live in app storage or in an opt-in shared folder visible to file managers and ADB.
+  can live in app storage or in an opt-in shared folder visible to file managers and ADB;
+  shared Node/Python projects keep `node_modules` and `.venv` on app storage so symlinks
+  work. Every project also has a terminal that opens in its folder with its runtime `PATH`.
 - **Supervisor** in a foreground service: start/stop/restart with backoff, per-service
   logs, whole-process-tree kill, and orphan cleanup after a force-stop.
 - **Terminal** with a real PTY (`script`), so bash line editing, ANSI colours, 256-colour

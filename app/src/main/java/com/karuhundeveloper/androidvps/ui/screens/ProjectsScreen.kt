@@ -81,7 +81,11 @@ import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
 
 @Composable
-fun ProjectsScreen(state: ServerState, controller: ServerController) {
+fun ProjectsScreen(
+    state: ServerState,
+    controller: ServerController,
+    onTerminal: (Project) -> Unit,
+) {
     val projects by controller.projects.state.collectAsStateWithLifecycle()
     val busy by controller.projects.busy.collectAsStateWithLifecycle()
     val operationLog by controller.projects.log.collectAsStateWithLifecycle()
@@ -170,6 +174,7 @@ fun ProjectsScreen(state: ServerState, controller: ServerController) {
                         fileLogs[project.id].orEmpty()
                     },
                     onToggleLogs = { expanded = if (expanded == project.id) null else project.id },
+                    onTerminal = { onTerminal(project) },
                     onEdit = { editTarget = project },
                     onRemove = { removeTarget = project },
                 )
@@ -258,6 +263,7 @@ private fun ProjectCard(
     expanded: Boolean,
     logs: List<String>,
     onToggleLogs: () -> Unit,
+    onTerminal: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -300,6 +306,13 @@ private fun ProjectCard(
                 color = Accent.copy(alpha = 0.8f),
                 maxLines = 1,
             )
+            if (project.runtime == ProjectRuntime.NODE || project.runtime == ProjectRuntime.PYTHON) {
+                Text(
+                    "Dependencies (node_modules/.venv) are kept in app storage",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+            }
         }
         if (!project.isSite && project.command.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
@@ -376,6 +389,9 @@ private fun ProjectCard(
             }
             TextButton(onClick = onToggleLogs) {
                 Text(if (expanded) "Hide logs" else "Logs", color = TextSecondary)
+            }
+            TextButton(onClick = onTerminal) {
+                Text("Terminal", color = TextSecondary)
             }
             TextButton(onClick = onEdit) {
                 Text("Edit", color = Accent)
@@ -545,6 +561,16 @@ private fun ProjectDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                     )
+                    if (storage == ProjectStorage.SHARED &&
+                        (runtime == ProjectRuntime.NODE || runtime == ProjectRuntime.PYTHON)
+                    ) {
+                        Text(
+                            "node_modules and .venv are kept in app storage so symlinks work; " +
+                                "the rest of the project stays visible on shared storage.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                        )
+                    }
                     if (storage == ProjectStorage.SHARED && !sharedReady) {
                         Text(
                             if (controller.projects.sharedStorageSupported()) {

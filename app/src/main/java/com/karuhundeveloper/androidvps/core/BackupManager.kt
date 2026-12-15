@@ -55,6 +55,7 @@ class BackupManager(
             fi
             tar -czf "${'$'}B/${name}" \
               --exclude='*/node_modules' --exclude='*/vendor' --exclude='*/.git' \
+              --exclude='*/.venv' --exclude='*/venv' \
               -C /root/projects . \
               ${'$'}([ -d /mnt/projects ] && echo "-C /mnt/projects .") \
               -C "${'$'}B/stage" manifest.json db

@@ -13,6 +13,14 @@ import java.util.concurrent.TimeUnit
  */
 class Proot(private val ctx: Context, private val paths: Paths) {
 
+    /**
+     * Extra `-b host:guest` mounts appended after the shared folder mounts. The project
+     * manager uses this to keep symlink-heavy dependency folders on app storage while the
+     * project itself stays on shared storage.
+     */
+    @Volatile
+    var extraBinds: (() -> List<String>)? = null
+
     fun command(
         argv: List<String>,
         env: Map<String, String> = emptyMap(),
@@ -30,6 +38,7 @@ class Proot(private val ctx: Context, private val paths: Paths) {
         if (paths.sharedProjects.isDirectory) {
             addAll(listOf("-b", "${paths.sharedProjects.path}:/mnt/projects"))
         }
+        extraBinds?.invoke()?.forEach { addAll(listOf("-b", it)) }
         add("/usr/bin/env")
         add("-i")
         for ((k, v) in BASE_ENV + env) add("$k=$v")
