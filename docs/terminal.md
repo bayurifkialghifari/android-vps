@@ -10,7 +10,9 @@ The terminal is a real PTY inside Debian, not a fake command runner.
 script -q -f -c "bash -l" /dev/null
 ```
 
-inside proot. `script` allocates a pseudo-terminal, so bash sees a TTY. Line editing,
+inside proot. Project terminals use `bash -i` instead so they keep the project folder as
+the working directory and the project's `PATH` instead of the login profile's defaults.
+`script` allocates a pseudo-terminal, so bash sees a TTY. Line editing,
 history, colours, `nano`, `less`, and curses programs behave normally.
 
 Output is read as raw bytes and kept in a 2000-line scrollback buffer. The renderer
@@ -24,6 +26,28 @@ understands ANSI SGR sequences instead of stripping them, so `ls --color`, `git 
 - a backspace (`\b`) deletes one character.
 
 Input is written to the process stdin with `\r`.
+
+## Project terminals
+
+**Projects → Terminal** opens the same PTY shell with a different working directory and
+environment. The shell starts in the project folder and receives the project's `PATH`,
+`PORT`, `HOST`, `NODE_ENV`, and `PHP_BIN`, so the selected runtime version is already
+first on `PATH`.
+
+Use it for setup and interactive commands:
+
+```sh
+npm install
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python bot.py          # type the token when prompted
+```
+
+Each project terminal has its own scrollback and lives until you tap **Close** or press
+back. Closing it kills that shell only; the global terminal and other projects are not
+affected. For shared-storage projects the shell still sees `node_modules` and `.venv`
+through internal bind mounts, so `npm install` and `python3 -m venv` work despite the
+shared filesystem having no symlink support.
 
 ## Keyboard layout
 

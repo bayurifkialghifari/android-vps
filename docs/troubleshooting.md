@@ -87,6 +87,21 @@ If the server answers with `Permission denied (publickey)`:
 - Tap the refresh button to start a new shell.
 - If the rootfs is corrupted, remove and reinstall Debian (this deletes data).
 
+## `python -m venv` or `npm install` fails with EACCES / Permission denied
+
+Android shared storage does not allow symlinks. Typical errors:
+
+```
+[Errno 13] Permission denied: 'lib' -> '.venv/lib64'
+EACCES: permission denied, symlink '../image-size/bin/image-size.js'
+```
+
+Open **Projects → Terminal** on that project and retry. Shared projects keep
+`node_modules`, `.venv`, and `venv` in app storage and bind-mount them into the project,
+so symlinks are created on a normal filesystem. If an old partial folder exists on shared
+storage, it is hidden by the mount; delete it from a file manager if you want the space
+back. Creating the project on app storage also avoids the limitation entirely.
+
 ## The app was force-stopped and ports are still open
 
 AndroidVPS sweeps same-uid processes at launch. If a port is still busy, force-stop the

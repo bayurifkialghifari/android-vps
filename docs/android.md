@@ -82,7 +82,10 @@ projects, and databases. Use the diagnostics export and a project backup before 
 Projects can optionally be created on shared storage at
 `/storage/emulated/0/AndroidVPS/projects/`, which survives an uninstall and is reachable
 from a file manager, ADB, or a Git client. Android 11+ requires **All files access** for
-this; the project dialog links to the system page when it is missing.
+this; the project dialog links to the system page when it is missing. Because shared
+storage has no symlink support, `node_modules`, `.venv`, and `venv` for shared Node and
+Python projects live in app storage and are bind-mounted into the project while Debian
+runs. The rest of the project stays visible on shared storage.
 
 ## Networking
 

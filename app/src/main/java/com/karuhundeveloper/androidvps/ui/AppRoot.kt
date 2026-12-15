@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.karuhundeveloper.androidvps.core.ServerController
 import com.karuhundeveloper.androidvps.ui.screens.HomeScreen
+import com.karuhundeveloper.androidvps.ui.screens.ProjectTerminalScreen
 import com.karuhundeveloper.androidvps.ui.screens.ProjectsScreen
 import com.karuhundeveloper.androidvps.ui.screens.ServicesScreen
 import com.karuhundeveloper.androidvps.ui.screens.SettingsScreen
@@ -68,11 +70,14 @@ private val tabs = listOf(
 @Composable
 fun AppRoot(controller: ServerController) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val projects by controller.projects.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var projectTerminalId by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val terminalProject = projectTerminalId?.let { id -> projects.firstOrNull { it.id == id } }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -87,7 +92,7 @@ fun AppRoot(controller: ServerController) {
         containerColor = Ink,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (!imeVisible) {
+            if (!imeVisible && terminalProject == null) {
                 Column {
                     HorizontalDivider(color = Line)
                     NavigationBar(
@@ -118,18 +123,26 @@ fun AppRoot(controller: ServerController) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
-            when (tab) {
-                0 -> HomeScreen(
-                    state = state,
+            if (terminalProject != null) {
+                ProjectTerminalScreen(
                     controller = controller,
-                    onServices = { tab = 1 },
-                    onTunnel = { tab = 4 },
+                    project = terminalProject,
+                    onClose = { projectTerminalId = null },
                 )
-                1 -> ServicesScreen(state, controller)
-                2 -> ProjectsScreen(state, controller)
-                3 -> TerminalScreen(controller)
-                4 -> TunnelScreen(state, controller)
-                else -> SettingsScreen(state, controller)
+            } else {
+                when (tab) {
+                    0 -> HomeScreen(
+                        state = state,
+                        controller = controller,
+                        onServices = { tab = 1 },
+                        onTunnel = { tab = 4 },
+                    )
+                    1 -> ServicesScreen(state, controller)
+                    2 -> ProjectsScreen(state, controller, onTerminal = { projectTerminalId = it.id })
+                    3 -> TerminalScreen(controller)
+                    4 -> TunnelScreen(state, controller)
+                    else -> SettingsScreen(state, controller)
+                }
             }
         }
     }

@@ -4,6 +4,32 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.1] - 2026-12-15
+
+### Fixed
+
+- **Python venv on shared storage.** `python3 -m venv .venv` failed with
+  `[Errno 13] Permission denied: 'lib' -> '.venv/lib64'` because Android shared storage does
+  not support symlinks. For shared projects, `.venv` and `venv` now live in app storage and
+  are bind-mounted into the project, so venv works without moving the project.
+- **npm install on shared storage.** `npm install` failed with `EACCES` while creating
+  `node_modules/.bin` symlinks. `node_modules` for shared projects is now kept in app
+  storage and bind-mounted into the project.
+- Removing a project also removes its internal dependency folder; backups skip `.venv` and
+  `venv` like they already skipped `node_modules`.
+
+### Added
+
+- **Project terminal.** Each project card has a **Terminal** action that opens a PTY shell
+  in the project folder with the same `PATH`, `PORT`, `HOST`, `NODE_ENV`, and `PHP_BIN` as
+  the project process. Use it for `npm install`, creating a venv, or entering a bot token
+  interactively. Closing it kills only that project shell.
+
+### Changed
+
+- App version is now 0.8.1 (versionCode 12).
+- Project cards on shared storage note that dependency folders are kept in app storage.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added

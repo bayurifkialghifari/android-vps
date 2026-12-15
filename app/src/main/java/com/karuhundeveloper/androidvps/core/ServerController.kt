@@ -105,6 +105,7 @@ class ServerController(private val ctx: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runners = LinkedHashMap<String, Runner>()
+    private val projectTerminals = mutableMapOf<String, TerminalSession>()
     private var stackJob: Job? = null
     private var rootfsJob: Job? = null
 
@@ -137,6 +138,9 @@ class ServerController(private val ctx: Context) {
         }
         projects.onChanged = { change, id -> handleProjectChange(change, id) }
         projects.onStopService = { id -> stopService(id) }
+        // Shared-storage projects keep node_modules/.venv on app storage; proot needs the
+        // current bind list for every command, including terminals and one-off runs.
+        proot.extraBinds = { projects.dependencyBinds() }
         schedules.onChanged = {
             reconcile()
             if (_state.value.running && schedules.jobs.value.any { it.enabled }) {
@@ -158,10 +162,38 @@ class ServerController(private val ctx: Context) {
         if (settings.mcpEnabled) startMcp()
     }
 
+    /** Returns the interactive shell for a project, creating it on first use. */
+    fun projectTerminal(project: Project): TerminalSession = synchronized(projectTerminals) {
+        projectTerminals.getOrPut(project.id) {
+            TerminalSession(
+                proot = proot,
+                paths = paths,
+                title = "Project terminal · ${project.name}",
+                workdir = project.path,
+                login = false,
+                env = { projects.find(project.id)?.let { projects.processEnv(it) } ?: emptyMap() },
+            )
+        }
+    }
+
+    fun closeProjectTerminal(id: String) {
+        synchronized(projectTerminals) { projectTerminals.remove(id)?.close() }
+    }
+
+    private fun closeProjectTerminals() {
+        synchronized(projectTerminals) {
+            projectTerminals.values.forEach { it.close() }
+            projectTerminals.clear()
+        }
+    }
+
     /** Roots for the CPU sampler: the app process plus every supervised tree. */
     private fun serverRootPids(): List<Int> = buildList {
         add(android.os.Process.myPid())
         terminal.pid()?.let { add(it) }
+        synchronized(projectTerminals) {
+            projectTerminals.values.forEach { session -> session.pid()?.let { add(it) } }
+        }
         for (runner in runners.values) runner.pid()?.let { add(it) }
     }
 
@@ -430,6 +462,7 @@ class ServerController(private val ctx: Context) {
 
     fun reset() {
         stopAll()
+        closeProjectTerminals()
         projects.clear()
         runners.clear()
         val job = scope.launch {
@@ -520,6 +553,12 @@ class ServerController(private val ctx: Context) {
 
     private fun handleProjectChange(change: ProjectChange, projectId: String?) {
         reconcile()
+        when (change) {
+            ProjectChange.REMOVED -> projectId?.let { closeProjectTerminal(it) }
+            // An import replaces every definition, so old project shells are stale.
+            ProjectChange.REFRESHED -> closeProjectTerminals()
+            else -> Unit
+        }
         if ((change == ProjectChange.CREATED || change == ProjectChange.STARTED) &&
             !_state.value.running && projects.state.value.any { it.enabled }
         ) {

@@ -14,8 +14,15 @@ import java.io.File
  * ANSI sequences are kept in the buffer and rendered by the terminal view; only the current
  * line is rewritten on `\r` so progress bars do not flood the transcript.
  */
-class TerminalSession(private val proot: Proot, private val paths: Paths) {
-    private val _lines = MutableStateFlow(listOf("AndroidVPS terminal", ""))
+class TerminalSession(
+    private val proot: Proot,
+    private val paths: Paths,
+    private val title: String = "AndroidVPS terminal",
+    private val workdir: String = "/root",
+    private val login: Boolean = true,
+    private val env: () -> Map<String, String> = { emptyMap() },
+) {
+    private val _lines = MutableStateFlow(listOf(title, ""))
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
 
     private val _running = MutableStateFlow(false)
@@ -49,13 +56,15 @@ class TerminalSession(private val proot: Proot, private val paths: Paths) {
             return
         }
         val script = File(paths.rootfs, "usr/bin/script").exists()
+        val shell = if (login) "bash -l" else "bash -i"
         val argv = if (script) {
-            listOf("/usr/bin/script", "-q", "-f", "-c", "bash -l", "/dev/null")
+            listOf("/usr/bin/script", "-q", "-f", "-c", shell, "/dev/null")
         } else {
-            listOf("/bin/bash", "-l")
+            listOf("/bin/bash", if (login) "-l" else "-i")
         }
         val p = try {
-            proot.start(argv, mapOf("COLUMNS" to "100", "LINES" to "40"))
+            val env = env() + mapOf("COLUMNS" to "100", "LINES" to "40")
+            proot.start(argv, env, workdir)
         } catch (e: Exception) {
             appendLine("Cannot start the shell: ${e.message}")
             return

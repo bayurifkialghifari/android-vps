@@ -269,6 +269,7 @@ class ProjectManager(
         removeWorker(project)
         _projects.update { list -> list.filterNot { it.id == id } }
         save()
+        runCatching { File(paths.deps, project.slug).deleteRecursively() }
         append("Removed ${project.name}; files left in ${project.path}")
         onChanged?.invoke(ProjectChange.REMOVED, id)
     }
@@ -280,6 +281,7 @@ class ProjectManager(
         _projects.value = emptyList()
         _log.value = emptyList()
         manifest.delete()
+        runCatching { paths.deps.deleteRecursively() }
     }
 
     fun nextPort(): Int {
@@ -760,6 +762,36 @@ class ProjectManager(
     /** Human-readable host path for the project folder. */
     fun hostPath(project: Project): String = projectDir(project).path
 
+    /**
+     * Extra proot mounts for projects on shared storage.
+     *
+     * Android's shared storage (FUSE) does not support symlinks, so `python -m venv` cannot
+     * create `.venv/lib64` and npm cannot create the `.bin` shims. Those folders are
+     * therefore kept in app storage and bind-mounted over the paths inside the project.
+     * Project files stay on shared storage; only the dependency trees move.
+     */
+    fun dependencyBinds(): List<String> {
+        val binds = mutableListOf<String>()
+        for (project in _projects.value) {
+            if (project.storage != ProjectStorage.SHARED) continue
+            val root = File(paths.deps, project.slug)
+            val base = project.path.trimEnd('/')
+            val dir = projectDir(project)
+            // Do not resurrect a project folder the user deleted from a file manager.
+            if (!dir.isDirectory) continue
+            for (name in DEPENDENCY_DIRS) {
+                val host = File(root, name)
+                if (!host.exists() && !host.mkdirs()) continue
+                // proot needs the bind target to exist in the guest. The placeholder is
+                // created on shared storage and then hidden by the mount.
+                val target = File(dir, name)
+                if (!target.exists()) target.mkdirs()
+                binds += "${host.path}:$base/$name"
+            }
+        }
+        return binds
+    }
+
     fun sharedStorageSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     fun sharedStorageReady(): Boolean =
@@ -945,5 +977,8 @@ class ProjectManager(
     companion object {
         private val RESERVED_PORTS = setOf(8080, 3000, 2222, 3306, 5432, 2019)
         private val SLUG_PATTERN = Regex("[a-z0-9][a-z0-9-]{0,47}")
+
+        /** Folders that need symlink support, so they live in app storage for shared projects. */
+        private val DEPENDENCY_DIRS = listOf("node_modules", ".venv", "venv")
     }
 }

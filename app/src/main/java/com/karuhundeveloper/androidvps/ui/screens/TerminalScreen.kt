@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material.icons.outlined.Refresh
@@ -64,8 +66,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.karuhundeveloper.androidvps.core.Project
 import com.karuhundeveloper.androidvps.core.Rootfs
 import com.karuhundeveloper.androidvps.core.ServerController
+import com.karuhundeveloper.androidvps.core.TerminalSession
 import com.karuhundeveloper.androidvps.ui.KeyCap
 import com.karuhundeveloper.androidvps.ui.TerminalText
 import com.karuhundeveloper.androidvps.ui.theme.Accent
@@ -81,9 +85,52 @@ private val TerminalBackground = Color(0xFF07080A)
 
 @Composable
 fun TerminalScreen(controller: ServerController) {
+    TerminalPane(
+        controller = controller,
+        session = controller.terminal,
+        title = "Terminal",
+        subtitle = "Debian · bash",
+    )
+}
+
+/**
+ * A shell that starts in the project folder with the project's runtime environment, so
+ * `npm install`, `python3 -m venv`, and interactive token prompts run against the same
+ * files and tools as the supervised process.
+ */
+@Composable
+fun ProjectTerminalScreen(
+    controller: ServerController,
+    project: Project,
+    onClose: () -> Unit,
+) {
+    val session = remember(project.id, project.name) { controller.projectTerminal(project) }
+    fun close() {
+        session.close()
+        controller.closeProjectTerminal(project.id)
+        onClose()
+    }
+    BackHandler { close() }
+    TerminalPane(
+        controller = controller,
+        session = session,
+        title = project.name,
+        subtitle = "Project terminal · ${project.path}",
+        onClose = { close() },
+    )
+}
+
+@Composable
+private fun TerminalPane(
+    controller: ServerController,
+    session: TerminalSession,
+    title: String,
+    subtitle: String,
+    onClose: (() -> Unit)? = null,
+) {
     val state by controller.state.collectAsStateWithLifecycle()
-    val lines by controller.terminal.lines.collectAsStateWithLifecycle()
-    val running by controller.terminal.running.collectAsStateWithLifecycle()
+    val lines by session.lines.collectAsStateWithLifecycle()
+    val running by session.running.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var input by rememberSaveable { mutableStateOf("") }
     var fontSize by remember { mutableStateOf(controller.settings.terminalFontSize) }
@@ -95,7 +142,7 @@ fun TerminalScreen(controller: ServerController) {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(state.phase is Rootfs.Phase.Ready) {
-        if (state.phase is Rootfs.Phase.Ready) controller.terminal.ensureStarted()
+        if (state.phase is Rootfs.Phase.Ready) session.ensureStarted()
     }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
@@ -118,12 +165,12 @@ fun TerminalScreen(controller: ServerController) {
     }
 
     fun key(raw: String) {
-        controller.terminal.sendRaw(raw)
+        session.sendRaw(raw)
         focusInput()
     }
 
     fun send() {
-        controller.terminal.sendLine(input)
+        session.sendLine(input)
         input = ""
         focusInput()
     }
@@ -134,7 +181,7 @@ fun TerminalScreen(controller: ServerController) {
     }
 
     fun copyTranscript() {
-        val text = controller.terminal.transcript()
+        val text = session.transcript()
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("AndroidVPS terminal", text))
         Toast.makeText(context, "Transcript copied", Toast.LENGTH_SHORT).show()
@@ -154,9 +201,9 @@ fun TerminalScreen(controller: ServerController) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Terminal", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Text(
-                    if (running) "Debian · bash · ${fontSize}sp" else "Shell is not running",
+                    if (running) "$subtitle · ${fontSize}sp" else "Shell is not running",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (running) Accent else TextSecondary,
                 )
@@ -167,8 +214,13 @@ fun TerminalScreen(controller: ServerController) {
             IconButton(onClick = { keyboard?.hide() }) {
                 Icon(Icons.Outlined.KeyboardHide, contentDescription = "Hide keyboard", tint = TextSecondary)
             }
-            IconButton(onClick = { controller.terminal.restart() }) {
+            IconButton(onClick = { session.restart() }) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Restart shell", tint = TextSecondary)
+            }
+            if (onClose != null) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Close terminal", tint = TextSecondary)
+                }
             }
         }
 
@@ -212,7 +264,7 @@ fun TerminalScreen(controller: ServerController) {
             KeyCap("Paste") { pasteClipboard() }
             KeyCap("A-") { changeFont(-1) }
             KeyCap("A+") { changeFont(1) }
-            KeyCap("Clear") { controller.terminal.clear() }
+            KeyCap("Clear") { session.clear() }
         }
 
         Row(
