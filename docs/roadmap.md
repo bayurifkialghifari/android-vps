@@ -107,6 +107,18 @@
 - Opt-in `run_command` tool for root shell access inside Debian, hidden from `tools/list`
   until **Shell command tool** is enabled.
 
+## v0.8.1 — shared-storage dependencies and project terminals
+
+- Shared projects keep `node_modules`, `.venv`, and `venv` in app storage and bind-mount
+  them into the project while Debian runs, because Android shared storage has no symlink
+  support. This fixes `npm install` (`EACCES` on `.bin` links) and
+  `python3 -m venv` (`EPERM` on `.venv/lib64`).
+- Every project card has a **Terminal** action that opens a PTY shell in the project folder
+  with its runtime environment, so dependencies can be installed and secrets entered
+  without leaving the app.
+- Removing a project clears its internal dependency folder, and backups skip `.venv` and
+  `venv` in addition to `node_modules`.
+
 ## Next — v0.9.0 ideas
 
 - Low-memory device testing and tuning (one database at a time, smaller defaults).
