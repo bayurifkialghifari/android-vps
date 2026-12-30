@@ -17,16 +17,44 @@ add the API token to manage routes from the app.
 2. Choose **Install connector** and copy the token after `--token`.
 3. In AndroidVPS, open **Tunnel**, paste the token into **Connector token**, and tap
    **Save token**.
-4. Start the server. The connector status changes to **Running** when Cloudflare registers
-   the connection.
+4. Tap **Start tunnel** (or enable **Auto-start tunnel**, which starts it automatically
+   whenever a connector token is saved). The tunnel can run standalone or alongside the
+   Debian server, and its status changes to **Running** when Cloudflare registers the
+   connection.
 
-The app runs:
+AndroidVPS launches `libcloudflared.so` inside `proot` with a host-managed `resolv.conf`
+bind-mounted to `/etc/resolv.conf` (populated from Android's active `LinkProperties` DNS
+servers with `1.1.1.1` and `8.8.8.8` fallbacks) so Go DNS and SRV lookups succeed without an
+interactive terminal or Debian rootfs. The connector token is stored in
+`EncryptedSharedPreferences` and passed via the `TUNNEL_TOKEN` environment variable rather
+than command-line arguments:
 
 ```sh
-cloudflared tunnel --no-autoupdate run --token <TOKEN>
+cloudflared tunnel --no-autoupdate [--protocol <auto|quic|http2>] --retries 10 run
 ```
 
-The token is stored in EncryptedSharedPreferences.
+## Persistent background operation
+
+The tunnel is supervised for continuous non-terminal operation:
+
+- **Foreground service (`ServerService`)**: Keeps the connector alive in the background with
+  a partial wake lock, low-latency Wi-Fi lock (on Android 10+), and `START_STICKY` service
+  recovery. Swiping the app from Recents triggers `onTaskRemoved` restoration (plus an
+  `AlarmManager` fallback when battery optimization exemption is granted).
+- **Network recovery**: A `ConnectivityManager.NetworkCallback` monitors internet
+  availability and link-property changes, refreshes `/etc/resolv.conf`, and immediately wakes
+  a backed-off tunnel on Wi-Fi/cellular transitions.
+- **Persistent backoff**: Transient disconnects use exponential backoff capped at 60 seconds
+  (`1s → 2s → 4s → … → 60s`) and reset after stable uptime instead of giving up permanently.
+  Only explicit invalid-token errors halt automatic retries.
+- **Background & protocol controls**:
+  - **Auto-start tunnel** — keeps the tunnel active across app launches and starts it
+    automatically when a token is saved or applied.
+  - **Start on device boot** — `BootReceiver` handles `BOOT_COMPLETED` and
+    `MY_PACKAGE_REPLACED` to restore desired server and tunnel state after reboots or app
+    updates.
+  - **Protocol** — choose **Auto**, **QUIC**, or **HTTP/2** (useful on networks that block
+    outbound UDP/QUIC).
 
 ## Route management from the app
 
@@ -134,7 +162,8 @@ has not propagated yet or the connector is stopped.
 | Connector runs but the site is 502 | Local service is down or on the wrong port |
 | Apply succeeds but public test fails | DNS still propagating, or the connector is stopped |
 | `localhost` points to the wrong app | Check the route's local port |
-| Connection drops on mobile data | Normal; cloudflared reconnects automatically |
+| Connection drops on mobile data | Normal; `ServerService` refreshes DNS and wakes the supervisor to reconnect automatically |
+| Tunnel fails to connect on restricted Wi-Fi | Switch **Protocol** to **HTTP/2** in **Tunnel → Background & protocol** |
 | Nothing works on Wi-Fi | Disable client isolation or use mobile data |
 
 ## Notes
@@ -142,4 +171,5 @@ has not propagated yet or the connector is stopped.
 - cloudflared is Apache-2.0 and is bundled as `libcloudflared.so`.
 - The connector uses outbound QUIC/HTTP2; no inbound port is opened.
 - The app only edits the selected tunnel; other tunnels in the account are untouched.
+- For best background reliability across OEM task killers, grant the battery optimization exemption in **Settings → Device**.
 - A tunnel is not a backup. The phone can still run out of battery or be killed by the OS.

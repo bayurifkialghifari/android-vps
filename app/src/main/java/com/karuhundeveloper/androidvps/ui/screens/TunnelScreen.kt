@@ -7,27 +7,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -63,6 +73,7 @@ import com.karuhundeveloper.androidvps.ui.theme.AccentInk
 import com.karuhundeveloper.androidvps.ui.theme.Danger
 import com.karuhundeveloper.androidvps.ui.theme.Line
 import com.karuhundeveloper.androidvps.ui.theme.Surface
+import com.karuhundeveloper.androidvps.ui.theme.SurfaceRaised
 import com.karuhundeveloper.androidvps.ui.theme.TextPrimary
 import com.karuhundeveloper.androidvps.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
@@ -71,6 +82,10 @@ import kotlinx.coroutines.delay
 fun TunnelScreen(state: ServerState, controller: ServerController) {
     var token by rememberSaveable { mutableStateOf(controller.token()) }
     var reveal by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(state.tokenRevision) {
+        token = controller.token()
+    }
     var apiToken by rememberSaveable { mutableStateOf("") }
     var revealApi by rememberSaveable { mutableStateOf(false) }
     var editingApi by rememberSaveable { mutableStateOf(false) }
@@ -163,24 +178,83 @@ fun TunnelScreen(state: ServerState, controller: ServerController) {
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = {
-                        if (service?.status == SvcStatus.RUNNING || service?.status == SvcStatus.STARTING) {
-                            controller.stopService("tunnel")
-                        } else if (state.running) {
-                            controller.startService("tunnel")
+                        if (state.tunnelRunning) {
+                            controller.stopTunnel()
                         } else {
-                            controller.startAll()
+                            controller.startTunnel()
                         }
                     },
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = AccentInk),
                 ) {
-                    Text(
-                        if (service?.status == SvcStatus.RUNNING || service?.status == SvcStatus.STARTING) {
-                            "Stop tunnel"
-                        } else {
-                            "Start tunnel"
-                        }
-                    )
+                    Text(if (state.tunnelRunning) "Stop tunnel" else "Start tunnel")
+                }
+            }
+        }
+
+        SectionHeader("Background & protocol")
+        Panel {
+            TunnelToggleRow(
+                title = "Auto-start tunnel",
+                detail = "Start and keep the connector running in the background whenever a token is saved, without needing the terminal.",
+                checked = state.tunnelAutoStart,
+                description = "Auto-start tunnel",
+                onCheckedChange = { controller.setTunnelAutoStart(it) },
+            )
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Line.copy(alpha = 0.6f))
+            Spacer(Modifier.height(12.dp))
+            TunnelToggleRow(
+                title = "Start on device boot",
+                detail = "Restore desired server and tunnel services automatically after the device restarts.",
+                checked = state.autoStartOnBoot,
+                description = "Start on device boot",
+                onCheckedChange = { controller.setAutoStartOnBoot(it) },
+            )
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Line.copy(alpha = 0.6f))
+            Spacer(Modifier.height(12.dp))
+            Text("Protocol", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Use HTTP/2 if your network blocks outbound UDP/QUIC.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+            Spacer(Modifier.height(10.dp))
+            val protocols = listOf(
+                "auto" to "Auto",
+                "quic" to "QUIC",
+                "http2" to "HTTP/2",
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SurfaceRaised)
+                    .border(1.dp, Line, RoundedCornerShape(10.dp))
+                    .padding(4.dp),
+            ) {
+                protocols.forEach { (value, label) ->
+                    val selected = state.tunnelProtocol == value
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) Accent else Color.Transparent)
+                            .selectable(selected = selected, role = Role.Tab) {
+                                controller.setTunnelProtocol(value)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) AccentInk else TextSecondary,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -493,6 +567,38 @@ fun TunnelScreen(state: ServerState, controller: ServerController) {
                     Text("Cancel", color = TextSecondary)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun TunnelToggleRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    description: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Spacer(Modifier.height(2.dp))
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = description },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = AccentInk,
+                checkedTrackColor = Accent,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = SurfaceRaised,
+            ),
         )
     }
 }

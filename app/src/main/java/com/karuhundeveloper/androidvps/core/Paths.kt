@@ -13,6 +13,7 @@ import java.io.File
 class Paths(ctx: Context) {
     val libDir: File = File(ctx.applicationInfo.nativeLibraryDir)
     val files: File = ctx.filesDir
+    val resolvConf: File = File(files, "resolv.conf")
     val rootfs: File = File(files, "debian")
     val shared: File = File(files, "shared")
     val sharedProjects: File = File(Environment.getExternalStorageDirectory(), "AndroidVPS/projects")

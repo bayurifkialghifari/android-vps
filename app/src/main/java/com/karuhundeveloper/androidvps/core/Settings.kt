@@ -42,6 +42,22 @@ class Settings(ctx: Context) {
         get() = prefs.getString("tunnel_mode", "token") ?: "token"
         set(value) = prefs.edit().putString("tunnel_mode", value).apply()
 
+    var serverDesiredRunning: Boolean
+        get() = prefs.getBoolean("server_desired_running", false)
+        set(value) = prefs.edit().putBoolean("server_desired_running", value).apply()
+
+    var tunnelDesiredRunning: Boolean
+        get() = prefs.getBoolean("tunnel_desired_running", false)
+        set(value) = prefs.edit().putBoolean("tunnel_desired_running", value).apply()
+
+    var tunnelAutoStart: Boolean
+        get() = prefs.getBoolean("tunnel_auto_start", true)
+        set(value) = prefs.edit().putBoolean("tunnel_auto_start", value).apply()
+
+    var autoStartOnBoot: Boolean
+        get() = prefs.getBoolean("auto_start_on_boot", true)
+        set(value) = prefs.edit().putBoolean("auto_start_on_boot", value).apply()
+
     var terminalFontSize: Int
         get() = prefs.getInt("terminal_font_size", 13).coerceIn(9, 22)
         set(value) = prefs.edit().putInt("terminal_font_size", value.coerceIn(9, 22)).apply()

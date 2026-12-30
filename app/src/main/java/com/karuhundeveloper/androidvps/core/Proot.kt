@@ -45,10 +45,31 @@ class Proot(private val ctx: Context, private val paths: Paths) {
         addAll(argv)
     }
 
+    fun tunnelCommand(args: List<String>, resolvConf: File): List<String> = buildList {
+        add(paths.exe("proot"))
+        add("--kill-on-exit")
+        add("-b")
+        add("${resolvConf.path}:/etc/resolv.conf")
+        addAll(args)
+    }
+
     fun processEnv(): Map<String, String> = buildMap {
         put("PROOT_LOADER", paths.exe("proot-loader"))
         put("PROOT_TMP_DIR", paths.tmp.path)
         if (!seccompWorks()) put("PROOT_NO_SECCOMP", "1")
+    }
+
+    fun startTunnel(
+        args: List<String>,
+        resolvConf: File,
+        env: Map<String, String> = emptyMap(),
+    ): Process {
+        val pb = ProcessBuilder(tunnelCommand(args, resolvConf))
+            .directory(paths.files)
+            .redirectErrorStream(true)
+        pb.environment().putAll(processEnv())
+        pb.environment().putAll(env)
+        return pb.start()
     }
 
     fun start(
@@ -86,9 +107,19 @@ class Proot(private val ctx: Context, private val paths: Paths) {
      */
     private fun seccompWorks(): Boolean {
         cachedSeccomp?.let { return it }
-        if (!File(paths.rootfs, "bin/sh").exists()) return true
+        val probeCmd = if (File(paths.rootfs, "bin/sh").exists()) {
+            command(listOf("/bin/sh", "-c", "/bin/true; /bin/true"))
+        } else {
+            listOf(
+                paths.exe("proot"),
+                "--kill-on-exit",
+                "/system/bin/sh",
+                "-c",
+                "/system/bin/sh -c :; /system/bin/sh -c :",
+            )
+        }
         val ok = try {
-            val pb = ProcessBuilder(command(listOf("/bin/sh", "-c", "/bin/true; /bin/true")))
+            val pb = ProcessBuilder(probeCmd)
                 .directory(paths.files)
                 .redirectErrorStream(true)
             pb.environment()["PROOT_LOADER"] = paths.exe("proot-loader")

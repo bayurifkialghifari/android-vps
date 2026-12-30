@@ -1,12 +1,16 @@
 package com.karuhundeveloper.androidvps.core
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.system.Os
 import android.system.OsConstants
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.karuhundeveloper.androidvps.service.ServerService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -58,8 +63,15 @@ data class ServerState(
     val mcpRunning: Boolean = false,
     val mcpEndpoint: String? = null,
     val mcpError: String? = null,
+    val tunnelProtocol: String = "auto",
+    val tunnelAutoStart: Boolean = true,
+    val autoStartOnBoot: Boolean = true,
+    val tunnelRunning: Boolean = false,
+    val tokenRevision: Long = 0L,
     val error: String? = null,
 )
+
+private enum class LaunchMode { PROOT_ROOTFS, DIRECT, PROOT_TUNNEL }
 
 private data class ServiceDef(
     val id: String,
@@ -68,7 +80,7 @@ private data class ServiceDef(
     val port: Int?,
     val argv: List<String>,
     val env: Map<String, String> = emptyMap(),
-    val direct: Boolean = false,
+    val mode: LaunchMode = LaunchMode.PROOT_ROOTFS,
     val workdir: String = "/root",
 )
 
@@ -104,6 +116,8 @@ class ServerController(private val ctx: Context) {
     val mcp = McpServer(this)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val runnersLock = Any()
+    private val resolvConfLock = Any()
     private val runners = LinkedHashMap<String, Runner>()
     private val projectTerminals = mutableMapOf<String, TerminalSession>()
     private var stackJob: Job? = null
@@ -123,6 +137,9 @@ class ServerController(private val ctx: Context) {
             mcpPort = settings.mcpPort,
             mcpAllowLan = settings.mcpAllowLan,
             mcpAllowShell = settings.mcpAllowShell,
+            tunnelProtocol = TunnelSupervisor.normalizeProtocol(settings.tunnelProtocol),
+            tunnelAutoStart = settings.tunnelAutoStart,
+            autoStartOnBoot = settings.autoStartOnBoot,
             activity = listOf("Ready. Install Debian to begin."),
         )
     )
@@ -132,7 +149,7 @@ class ServerController(private val ctx: Context) {
         runtimes.onDefaultChanged = { kind ->
             if (kind == RuntimeKind.PHP && _state.value.running) {
                 prepareRuntime()
-                runners["php"]?.stop()
+                getRunner("php")?.stop()
                 startService("php")
             }
         }
@@ -152,12 +169,17 @@ class ServerController(private val ctx: Context) {
             scope.launch { databases.refresh() }
         }
         tunnels.onApplied = {
-            if (_state.value.running) startService("tunnel")
+            if (_state.value.running || settings.tunnelDesiredRunning ||
+                (settings.tunnelAutoStart && token().isNotBlank())
+            ) {
+                startTunnel()
+            }
         }
         tunnels.onConnectorToken = { token -> setToken(token) }
         metrics.start(scope)
         health.start(scope) { _state.value.running }
         killOrphans()
+        syncResolvConf()
         reconcile()
         if (settings.mcpEnabled) startMcp()
     }
@@ -194,7 +216,8 @@ class ServerController(private val ctx: Context) {
         synchronized(projectTerminals) {
             projectTerminals.values.forEach { session -> session.pid()?.let { add(it) } }
         }
-        for (runner in runners.values) runner.pid()?.let { add(it) }
+        val activeRunners = synchronized(runnersLock) { runners.values.toList() }
+        for (runner in activeRunners) runner.pid()?.let { add(it) }
     }
 
     /**
@@ -238,11 +261,69 @@ class ServerController(private val ctx: Context) {
     fun setToken(value: String) {
         val token = value.trim()
         runCatching { secrets.edit().putString("cf_token", token).apply() }
-        _state.update { it.copy(tokenSet = token.isNotBlank()) }
-        runners["tunnel"]?.stop()
+        _state.update {
+            it.copy(
+                tokenSet = token.isNotBlank(),
+                tokenRevision = it.tokenRevision + 1L,
+            )
+        }
+        if (token.isBlank()) {
+            stopTunnel()
+            reconcile()
+        } else {
+            getRunner("tunnel")?.stop()
+            reconcile()
+            if (_state.value.running || settings.tunnelDesiredRunning || settings.tunnelAutoStart) {
+                startTunnel()
+            }
+        }
+    }
+
+    fun setTunnelProtocol(value: String) {
+        val normalized = TunnelSupervisor.normalizeProtocol(value)
+        if (normalized == settings.tunnelProtocol && normalized == _state.value.tunnelProtocol) return
+        settings.tunnelProtocol = normalized
+        _state.update { it.copy(tunnelProtocol = normalized) }
+        val wasActive = _state.value.tunnelRunning || getRunner("tunnel")?.isActive() == true
+        if (wasActive) {
+            getRunner("tunnel")?.stop()
+        }
         reconcile()
-        if (token.isNotBlank() && _state.value.running) {
-            startService("tunnel")
+        if (wasActive || (_state.value.running && settings.tunnelDesiredRunning)) {
+            startTunnel()
+        }
+        logActivity("Tunnel protocol set to $normalized")
+    }
+
+    fun setTunnelAutoStart(enabled: Boolean) {
+        settings.tunnelAutoStart = enabled
+        _state.update { it.copy(tunnelAutoStart = enabled) }
+        logActivity(if (enabled) "Tunnel auto-start enabled" else "Tunnel auto-start disabled")
+    }
+
+    fun setAutoStartOnBoot(enabled: Boolean) {
+        settings.autoStartOnBoot = enabled
+        _state.update { it.copy(autoStartOnBoot = enabled) }
+        logActivity(if (enabled) "Boot auto-start enabled" else "Boot auto-start disabled")
+    }
+
+    fun syncResolvConf() {
+        val dns = runCatching {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java)
+            val link = cm?.activeNetwork?.let { cm.getLinkProperties(it) }
+            link?.dnsServers.orEmpty().mapNotNull { it.hostAddress }
+        }.getOrDefault(emptyList())
+        val content = TunnelSupervisor.formatResolvConf(dns)
+        synchronized(resolvConfLock) {
+            val target = paths.resolvConf
+            val tmp = File(paths.files, "resolv.conf.tmp")
+            runCatching {
+                tmp.writeText(content)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(content)
+                    tmp.delete()
+                }
+            }
         }
     }
 
@@ -251,7 +332,7 @@ class ServerController(private val ctx: Context) {
         settings.webServer = value
         _state.update { it.copy(webServer = value) }
         prepareRuntime()
-        runners[if (value == "caddy") "nginx" else "caddy"]?.stop()
+        getRunner(if (value == "caddy") "nginx" else "caddy")?.stop()
         reconcile()
         if (_state.value.running) startService(value)
         logActivity("Web server set to $value")
@@ -262,7 +343,7 @@ class ServerController(private val ctx: Context) {
         _state.update { it.copy(sshEnabled = enabled) }
         reconcile()
         if (!enabled) {
-            runners["ssh"]?.stop()
+            getRunner("ssh")?.stop()
         } else if (_state.value.running) {
             startService("ssh")
         }
@@ -274,7 +355,7 @@ class ServerController(private val ctx: Context) {
         _state.update { it.copy(sshPasswordAuth = enabled) }
         reconcile()
         if (settings.sshEnabled && _state.value.running) {
-            runners["ssh"]?.stop()
+            getRunner("ssh")?.stop()
             startService("ssh")
         }
     }
@@ -285,7 +366,7 @@ class ServerController(private val ctx: Context) {
         _state.update { it.copy(sshPort = safe) }
         reconcile()
         if (settings.sshEnabled && _state.value.running) {
-            runners["ssh"]?.stop()
+            getRunner("ssh")?.stop()
             startService("ssh")
         }
     }
@@ -427,27 +508,103 @@ class ServerController(private val ctx: Context) {
 
     fun startAll() {
         if (!rootfs.installed) return
+        settings.serverDesiredRunning = true
+        if (token().isNotBlank() && settings.tunnelAutoStart) {
+            settings.tunnelDesiredRunning = true
+        }
         rootfs.refresh()
+        syncResolvConf()
         prepareRuntime()
         Logs.rotateAll(File(paths.rootfs, "var/log/nginx"))
         schedules.writeCronFiles()
         projects.ensureConfigs()
         reconcile()
         _state.update { it.copy(running = true, localIp = localIp(), error = null) }
-        ServerService.start(ctx)
-        for (def in buildDefs()) runner(def).start()
+        ServerService.start(ctx, ServerService.ACTION_START)
+        for (def in buildDefs()) {
+            if (def.id == "tunnel" && !settings.tunnelAutoStart && !settings.tunnelDesiredRunning) {
+                continue
+            }
+            runner(def).start()
+        }
         logActivity("Server started")
     }
 
     fun stopAll() {
-        for (runner in runners.values.toList()) runner.stop()
+        settings.serverDesiredRunning = false
+        settings.tunnelDesiredRunning = false
+        val snapshot = synchronized(runnersLock) { runners.values.toList() }
+        for (runner in snapshot) runner.stop()
         health.clear()
-        _state.update { it.copy(running = false) }
+        _state.update { it.copy(running = false, tunnelRunning = false) }
         ServerService.stop(ctx)
         logActivity("Server stopped")
     }
 
+    fun startTunnel() {
+        if (token().isBlank()) {
+            logActivity("Cannot start tunnel: no connector token saved")
+            _state.update { it.copy(error = "No connector token saved") }
+            return
+        }
+        if (!File(paths.exe("cloudflared")).exists()) {
+            logActivity("Cannot start tunnel: cloudflared binary missing")
+            _state.update { it.copy(error = "cloudflared binary missing") }
+            return
+        }
+        syncResolvConf()
+        settings.tunnelDesiredRunning = true
+        reconcile()
+        val def = buildDefs().firstOrNull { it.id == "tunnel" } ?: return
+        ServerService.start(ctx, ServerService.ACTION_START)
+        _state.update { it.copy(tunnelRunning = true, error = null) }
+        val tunnelRunner = runner(def)
+        if (tunnelRunner.isActive()) {
+            tunnelRunner.wake()
+        } else {
+            tunnelRunner.start()
+            logActivity("Cloudflare Tunnel started")
+        }
+    }
+
+    fun stopTunnel() {
+        settings.tunnelDesiredRunning = false
+        getRunner("tunnel")?.stop()
+        _state.update { it.copy(tunnelRunning = false) }
+        if (!_state.value.running) {
+            ServerService.stop(ctx)
+        }
+        logActivity("Cloudflare Tunnel stopped")
+    }
+
+    fun restoreIfDesired() {
+        if (settings.serverDesiredRunning && rootfs.installed && !_state.value.running) {
+            startAll()
+        } else if (
+            token().isNotBlank() &&
+            (settings.tunnelDesiredRunning || settings.tunnelAutoStart) &&
+            !_state.value.tunnelRunning &&
+            getRunner("tunnel")?.isActive() != true
+        ) {
+            startTunnel()
+        }
+    }
+
+    fun shouldKeepAlive(): Boolean =
+        _state.value.running || settings.serverDesiredRunning || settings.tunnelDesiredRunning
+
+    fun onNetworkAvailable() {
+        syncResolvConf()
+        rootfs.refresh()
+        _state.update { it.copy(localIp = localIp()) }
+        getRunner("tunnel")?.wake()
+    }
+
     fun startService(id: String) {
+        if (id == "tunnel") {
+            startTunnel()
+            return
+        }
         if (!_state.value.running) {
             startAll()
             return
@@ -457,25 +614,34 @@ class ServerController(private val ctx: Context) {
     }
 
     fun stopService(id: String) {
-        runners[id]?.stop()
+        if (id == "tunnel") {
+            stopTunnel()
+            return
+        }
+        getRunner(id)?.stop()
     }
 
     fun reset() {
         stopAll()
         closeProjectTerminals()
         projects.clear()
-        runners.clear()
+        synchronized(runnersLock) { runners.clear() }
         val job = scope.launch {
             _state.update { it.copy(installing = true, phase = Rootfs.Phase.Absent) }
             runCatching {
                 ProcessBuilder("/system/bin/rm", "-rf", "--", paths.rootfs.path).start().waitFor()
             }
             runCatching { File(paths.tmp, "debian-arm64.tar.xz").delete() }
-            _state.update {
+            _state.update { current ->
                 ServerState(
                     phase = Rootfs.Phase.Absent,
                     tokenSet = token().isNotBlank(),
                     localIp = localIp(),
+                    tunnelProtocol = current.tunnelProtocol,
+                    tunnelAutoStart = current.tunnelAutoStart,
+                    autoStartOnBoot = current.autoStartOnBoot,
+                    tunnelRunning = false,
+                    tokenRevision = current.tokenRevision,
                     activity = listOf("Root filesystem removed."),
                 )
             }
@@ -543,10 +709,13 @@ class ServerController(private val ctx: Context) {
                 ?: ServiceUi(def.id, def.label, def.detail, def.port)
         }
         _state.update { it.copy(services = list) }
-        for ((id, runner) in runners.toList()) {
-            if (defs.none { it.id == id }) {
-                runner.stop()
-                runners.remove(id)
+        val stale = synchronized(runnersLock) {
+            runners.entries.filter { (id, _) -> defs.none { it.id == id } }.map { it.key to it.value }
+        }
+        for ((id, runner) in stale) {
+            runner.stop()
+            synchronized(runnersLock) {
+                if (runners[id] === runner) runners.remove(id)
             }
         }
     }
@@ -599,7 +768,7 @@ class ServerController(private val ctx: Context) {
 
     /** Restarts one supervisor program so it rereads its launcher script. */
     private fun restartWorker(project: Project) {
-        if (runners["supervisord"]?.pid() == null) return
+        if (getRunner("supervisord")?.pid() == null) return
         scope.launch {
             delay(600)
             proot.run(listOf("/usr/bin/supervisorctl", "restart", "avps-${project.slug}")) { line ->
@@ -616,12 +785,12 @@ class ServerController(private val ctx: Context) {
         reloadJob?.cancel()
         reloadJob = scope.launch {
             if (settings.webServer == "caddy") {
-                if (runners["caddy"]?.pid() == null) return@launch
+                if (getRunner("caddy")?.pid() == null) return@launch
                 proot.run(
                     listOf("/usr/local/bin/caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"),
                 ) { line -> if (line.isNotBlank()) logActivity("caddy: ${line.take(140)}") }
             } else {
-                if (runners["nginx"]?.pid() == null) return@launch
+                if (getRunner("nginx")?.pid() == null) return@launch
                 var failed: String? = null
                 val test = proot.run(listOf("/usr/sbin/nginx", "-t")) { line ->
                     if (line.contains("emerg") || line.contains("error")) failed = line
@@ -639,7 +808,7 @@ class ServerController(private val ctx: Context) {
 
     /** supervisord only rereads program blocks when told to. */
     private fun reloadSupervisor() {
-        if (runners["supervisord"]?.pid() == null) return
+        if (getRunner("supervisord")?.pid() == null) return
         scope.launch {
             // Give a just-started supervisord a moment to create its control socket.
             delay(1_500)
@@ -688,120 +857,128 @@ class ServerController(private val ctx: Context) {
     }
 
     private fun buildDefs(): List<ServiceDef> {
-        if (!rootfs.installed) return emptyList()
         val defs = mutableListOf<ServiceDef>()
-        val caddyInstalled = File(paths.rootfs, "usr/local/bin/caddy").exists()
-        if (settings.webServer == "caddy" && caddyInstalled) {
-            defs += ServiceDef(
-                "caddy", "Caddy", "Web server · port 8080", 8080,
-                listOf("/usr/local/bin/caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"),
-            )
-        } else if (File(paths.rootfs, "usr/sbin/nginx").exists()) {
-            defs += ServiceDef("nginx", "nginx", "Web server · port 8080", 8080, listOf("/usr/sbin/nginx", "-g", "daemon off;"))
-        }
-        val phpVersion = runtimes.defaultVersion(RuntimeKind.PHP)
-        val phpBin = phpVersion
-            ?.takeIf { File(paths.rootfs, "usr/sbin/php-fpm$it").exists() }
-            ?.let { "/usr/sbin/php-fpm$it" }
-            ?: phpFpm()
-        phpBin?.let { bin ->
-            val ver = phpVersion ?: "default"
-            // proot fakes uid 0; PHP-FPM only agrees to run as root with -R.
-            defs += ServiceDef(
-                "php", "PHP-FPM", "FastCGI · /run/php/php$ver-fpm.sock", null,
-                listOf(bin, "-F", "-R"),
-            )
-        }
-        if (File(paths.rootfs, "root/app/server.js").exists()) {
-            val node = when {
-                File(paths.rootfs, "usr/local/bin/node").exists() -> "/usr/local/bin/node"
-                else -> "/usr/bin/node"
-            }
-            defs += ServiceDef("node", "Node.js", "Demo app · port 3000", 3000, listOf(node, "/root/app/server.js"))
-        }
-        val projectList = projects.state.value
-        for (project in projectList.filter { it.enabled && it.hasProcess }) {
-            defs += ServiceDef(
-                id = project.serviceId,
-                label = project.name,
-                detail = "${project.runtime.label} · port ${project.port}",
-                port = project.port,
-                argv = projects.processArgv(project),
-                env = projects.processEnv(project),
-                workdir = project.path,
-            )
-        }
-        if (projectList.any { it.enabled && it.isWorker } && File(paths.rootfs, "usr/bin/supervisord").exists()) {
-            val workers = projectList.count { it.enabled && it.isWorker }
-            defs += ServiceDef(
-                "supervisord", "Supervisor", "Workers · $workers running", null,
-                listOf("/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"),
-            )
-        }
-        if (File(paths.rootfs, "usr/sbin/mariadbd").exists()) {
-            defs += ServiceDef(
-                "mariadb", "MariaDB", "SQL · port 3306", 3306,
-                listOf(
-                    "/usr/sbin/mariadbd",
-                    "--user=root",
-                    "--datadir=/var/lib/mysql",
-                    "--socket=/run/mysqld/mysqld.sock",
-                    "--port=3306",
-                    "--bind-address=127.0.0.1",
-                    "--innodb-use-native-aio=0",
-                ),
-            )
-        }
-        val pgVersion = File(paths.rootfs, "usr/lib/postgresql")
-            .list()?.filter { it.toIntOrNull() != null }
-            ?.sortedBy { it.toInt() }
-            ?.lastOrNull()
-        if (pgVersion != null &&
-            File(paths.rootfs, "var/lib/postgresql/$pgVersion/main/PG_VERSION").exists()
-        ) {
-            // proot reports uid 0, and PostgreSQL refuses to run as root. setpriv drops to
-            // the postgres user; proot's --sysvipc extension supplies the shared memory and
-            // semaphores PostgreSQL expects on Android.
-            defs += ServiceDef(
-                "postgres", "PostgreSQL", "SQL · port 5432", 5432,
-                listOf(
-                    "/usr/bin/setpriv",
-                    "--reuid=postgres", "--regid=postgres", "--init-groups",
-                    "/usr/lib/postgresql/$pgVersion/bin/postgres",
-                    "-D", "/var/lib/postgresql/$pgVersion/main",
-                ),
-                workdir = "/var/lib/postgresql",
-            )
-        }
-        if (schedules.cronInstalled) {
-            val active = schedules.jobs.value.count { it.enabled }
-            if (active > 0) {
+        if (rootfs.installed) {
+            val caddyInstalled = File(paths.rootfs, "usr/local/bin/caddy").exists()
+            if (settings.webServer == "caddy" && caddyInstalled) {
                 defs += ServiceDef(
-                    "cron", "Cron", "Scheduled jobs · $active active", null,
-                    listOf("/usr/sbin/cron", "-f"),
+                    "caddy", "Caddy", "Web server · port 8080", 8080,
+                    listOf("/usr/local/bin/caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"),
+                )
+            } else if (File(paths.rootfs, "usr/sbin/nginx").exists()) {
+                defs += ServiceDef("nginx", "nginx", "Web server · port 8080", 8080, listOf("/usr/sbin/nginx", "-g", "daemon off;"))
+            }
+            val phpVersion = runtimes.defaultVersion(RuntimeKind.PHP)
+            val phpBin = phpVersion
+                ?.takeIf { File(paths.rootfs, "usr/sbin/php-fpm$it").exists() }
+                ?.let { "/usr/sbin/php-fpm$it" }
+                ?: phpFpm()
+            phpBin?.let { bin ->
+                val ver = phpVersion ?: "default"
+                // proot fakes uid 0; PHP-FPM only agrees to run as root with -R.
+                defs += ServiceDef(
+                    "php", "PHP-FPM", "FastCGI · /run/php/php$ver-fpm.sock", null,
+                    listOf(bin, "-F", "-R"),
+                )
+            }
+            if (File(paths.rootfs, "root/app/server.js").exists()) {
+                val node = when {
+                    File(paths.rootfs, "usr/local/bin/node").exists() -> "/usr/local/bin/node"
+                    else -> "/usr/bin/node"
+                }
+                defs += ServiceDef("node", "Node.js", "Demo app · port 3000", 3000, listOf(node, "/root/app/server.js"))
+            }
+            val projectList = projects.state.value
+            for (project in projectList.filter { it.enabled && it.hasProcess }) {
+                defs += ServiceDef(
+                    id = project.serviceId,
+                    label = project.name,
+                    detail = "${project.runtime.label} · port ${project.port}",
+                    port = project.port,
+                    argv = projects.processArgv(project),
+                    env = projects.processEnv(project),
+                    workdir = project.path,
+                )
+            }
+            if (projectList.any { it.enabled && it.isWorker } && File(paths.rootfs, "usr/bin/supervisord").exists()) {
+                val workers = projectList.count { it.enabled && it.isWorker }
+                defs += ServiceDef(
+                    "supervisord", "Supervisor", "Workers · $workers running", null,
+                    listOf("/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"),
+                )
+            }
+            if (File(paths.rootfs, "usr/sbin/mariadbd").exists()) {
+                defs += ServiceDef(
+                    "mariadb", "MariaDB", "SQL · port 3306", 3306,
+                    listOf(
+                        "/usr/sbin/mariadbd",
+                        "--user=root",
+                        "--datadir=/var/lib/mysql",
+                        "--socket=/run/mysqld/mysqld.sock",
+                        "--port=3306",
+                        "--bind-address=127.0.0.1",
+                        "--innodb-use-native-aio=0",
+                    ),
+                )
+            }
+            val pgVersion = File(paths.rootfs, "usr/lib/postgresql")
+                .list()?.filter { it.toIntOrNull() != null }
+                ?.sortedBy { it.toInt() }
+                ?.lastOrNull()
+            if (pgVersion != null &&
+                File(paths.rootfs, "var/lib/postgresql/$pgVersion/main/PG_VERSION").exists()
+            ) {
+                // proot reports uid 0, and PostgreSQL refuses to run as root. setpriv drops to
+                // the postgres user; proot's --sysvipc extension supplies the shared memory and
+                // semaphores PostgreSQL expects on Android.
+                defs += ServiceDef(
+                    "postgres", "PostgreSQL", "SQL · port 5432", 5432,
+                    listOf(
+                        "/usr/bin/setpriv",
+                        "--reuid=postgres", "--regid=postgres", "--init-groups",
+                        "/usr/lib/postgresql/$pgVersion/bin/postgres",
+                        "-D", "/var/lib/postgresql/$pgVersion/main",
+                    ),
+                    workdir = "/var/lib/postgresql",
+                )
+            }
+            if (schedules.cronInstalled) {
+                val active = schedules.jobs.value.count { it.enabled }
+                if (active > 0) {
+                    defs += ServiceDef(
+                        "cron", "Cron", "Scheduled jobs · $active active", null,
+                        listOf("/usr/sbin/cron", "-f"),
+                    )
+                }
+            }
+            if (settings.sshEnabled && File(paths.rootfs, "usr/sbin/sshd").exists()) {
+                defs += ServiceDef(
+                    "ssh", "OpenSSH", "Remote shell · port ${settings.sshPort}", settings.sshPort,
+                    listOf(
+                        "/usr/sbin/sshd", "-D", "-p", settings.sshPort.toString(),
+                        "-o", "UsePAM=no",
+                        "-o", "PermitRootLogin=yes",
+                        // proot reports uid 0 but files keep the Android app uid, so sshd's
+                        // ownership check rejects a valid authorized_keys. Keys are still
+                        // protected by the app sandbox and the .ssh permissions.
+                        "-o", "StrictModes=no",
+                        "-o", "PasswordAuthentication=${if (settings.sshPasswordAuth) "yes" else "no"}",
+                    ),
                 )
             }
         }
-        if (settings.sshEnabled && File(paths.rootfs, "usr/sbin/sshd").exists()) {
-            defs += ServiceDef(
-                "ssh", "OpenSSH", "Remote shell · port ${settings.sshPort}", settings.sshPort,
-                listOf(
-                    "/usr/sbin/sshd", "-D", "-p", settings.sshPort.toString(),
-                    "-o", "UsePAM=no",
-                    "-o", "PermitRootLogin=yes",
-                    // proot reports uid 0 but files keep the Android app uid, so sshd's
-                    // ownership check rejects a valid authorized_keys. Keys are still
-                    // protected by the app sandbox and the .ssh permissions.
-                    "-o", "StrictModes=no",
-                    "-o", "PasswordAuthentication=${if (settings.sshPasswordAuth) "yes" else "no"}",
-                ),
-            )
-        }
         if (token().isNotBlank() && File(paths.exe("cloudflared")).exists()) {
+            val proto = TunnelSupervisor.normalizeProtocol(settings.tunnelProtocol)
             defs += ServiceDef(
-                "tunnel", "Cloudflare Tunnel", "Connector · token", null,
-                listOf(paths.exe("cloudflared"), "tunnel", "--no-autoupdate", "run", "--token", token()),
-                direct = true,
+                id = "tunnel",
+                label = "Cloudflare Tunnel",
+                detail = if (proto == "auto") "Connector · token" else "Connector · $proto",
+                port = null,
+                argv = TunnelSupervisor.buildCloudflaredArgs(
+                    exe = paths.exe("cloudflared"),
+                    protocol = proto,
+                ),
+                mode = LaunchMode.PROOT_TUNNEL,
             )
         }
         return defs
@@ -813,7 +990,9 @@ class ServerController(private val ctx: Context) {
         return "/usr/sbin/$name"
     }
 
-    private fun runner(def: ServiceDef): Runner {
+    private fun getRunner(id: String): Runner? = synchronized(runnersLock) { runners[id] }
+
+    private fun runner(def: ServiceDef): Runner = synchronized(runnersLock) {
         runners[def.id]?.let { it.def = def; return it }
         return Runner(def).also { runners[def.id] = it }
     }
@@ -855,83 +1034,280 @@ class ServerController(private val ctx: Context) {
         }
     }
 
+    private class RunHandle(
+        val id: Int,
+        @Volatile var cancelled: Boolean = false,
+        @Volatile var process: Process? = null,
+        @Volatile var backoffSignal: CompletableDeferred<Unit>? = null,
+        @Volatile var job: Job? = null,
+    )
+
     private inner class Runner(var def: ServiceDef) {
-        private var job: Job? = null
-        @Volatile private var process: Process? = null
-        @Volatile private var stopping = false
+        private val runnerLock = Any()
+        @Volatile private var activeRun: RunHandle? = null
         private var runId = 0
+        private val logsLock = Any()
         private val logs = ArrayDeque<String>()
 
-        fun start() {
-            if (job?.isActive == true) return
-            stopping = false
-            val myRun = ++runId
-            job = scope.launch {
-                var backoff = 1000L
-                var failures = 0
-                while (!stopping && isActive) {
-                    set(SvcStatus.STARTING, "starting")
-                    val startedAt = System.currentTimeMillis()
-                    try {
-                        val p = if (def.direct) {
-                            ProcessBuilder(def.argv).redirectErrorStream(true).start()
-                        } else {
-                            proot.start(def.argv, def.env, def.workdir)
-                        }
-                        if (stopping) {
-                            Proc.killTree(p)
-                            process = null
-                            break
-                        }
-                        process = p
-                        failures = 0
-                        backoff = 1000
-                        set(SvcStatus.RUNNING, null)
-                        p.inputStream.bufferedReader().useLines { lines ->
-                            lines.forEach { line ->
-                                append(line)
-                                if (def.id == "tunnel") inspectTunnel(line)
-                            }
-                        }
-                        val code = p.waitFor()
-                        process = null
-                        if (stopping) break
-                        if (System.currentTimeMillis() - startedAt > 15_000) {
-                            failures = 0
-                            backoff = 1000
-                        }
-                        failures++
-                        set(SvcStatus.ERROR, "exited ($code)")
-                        logActivity("${def.label} exited ($code)")
-                        if (failures >= MAX_FAILURES) {
-                            append("Gave up after $failures failed starts.")
-                            break
-                        }
-                    } catch (e: Exception) {
-                        process = null
-                        if (stopping) break
-                        failures++
-                        set(SvcStatus.ERROR, e.message ?: "failed to start")
-                        logActivity("${def.label} failed: ${e.message}")
-                        if (failures >= MAX_FAILURES) break
-                    }
-                    delay(backoff)
-                    backoff = (backoff * 2).coerceAtMost(30_000)
-                }
-                process = null
-                if (runId == myRun) set(SvcStatus.STOPPED, null)
-            }
+        fun isActive(): Boolean = synchronized(runnerLock) {
+            activeRun?.let { !it.cancelled && it.job?.isActive == true } == true
         }
 
-        fun pid(): Int? = process?.let { Proc.pidOf(it) }
+        fun wake() {
+            val signal = synchronized(runnerLock) {
+                activeRun?.takeIf { !it.cancelled }?.backoffSignal
+            }
+            signal?.complete(Unit)
+        }
+
+        fun start() {
+            val isTunnel = def.id == "tunnel"
+            val run: RunHandle
+            val job: Job
+            synchronized(runnerLock) {
+                val current = activeRun
+                if (current != null && !current.cancelled && current.job?.isActive == true) {
+                    return
+                }
+                val next = RunHandle(++runId)
+                activeRun = next
+                if (isTunnel) {
+                    _state.update { it.copy(tunnelRunning = true) }
+                }
+                run = next
+                job = scope.launch(start = CoroutineStart.LAZY) {
+                    val retryPolicy = if (isTunnel) TunnelRetryPolicy() else null
+                    var backoff = 1000L
+                    var failures = 0
+                    var haltedWithFatalAuth: String? = null
+                    try {
+                        while (isCurrent(run) && isActive) {
+                            setFor(run, SvcStatus.STARTING, "starting")
+                            val startedAt = System.currentTimeMillis()
+                            var fatalAuthReason: String? = null
+                            try {
+                                val p = when (def.mode) {
+                                    LaunchMode.PROOT_TUNNEL -> {
+                                        val currentToken = token()
+                                        if (currentToken.isBlank()) {
+                                            fatalAuthReason = "No connector token saved"
+                                            throw IllegalStateException(fatalAuthReason)
+                                        }
+                                        syncResolvConf()
+                                        proot.startTunnel(
+                                            def.argv,
+                                            paths.resolvConf,
+                                            def.env + mapOf("TUNNEL_TOKEN" to currentToken),
+                                        )
+                                    }
+                                    LaunchMode.DIRECT ->
+                                        ProcessBuilder(def.argv).redirectErrorStream(true).start()
+                                    LaunchMode.PROOT_ROOTFS ->
+                                        proot.start(def.argv, def.env, def.workdir)
+                                }
+                                val attached = synchronized(runnerLock) {
+                                    if (isCurrent(run)) {
+                                        run.process = p
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                if (!attached) {
+                                    Proc.killTree(p)
+                                    break
+                                }
+                                if (!isTunnel) {
+                                    failures = 0
+                                    backoff = 1000L
+                                }
+                                setFor(run, SvcStatus.RUNNING, null)
+                                p.inputStream.bufferedReader().useLines { lines ->
+                                    for (line in lines) {
+                                        if (!isCurrent(run)) break
+                                        appendFor(run, line)
+                                        if (isTunnel) {
+                                            when (val event = TunnelSupervisor.classifyLogLine(line)) {
+                                                is TunnelLogEvent.Connected -> {
+                                                    if (!isCurrent(run)) break
+                                                    retryPolicy?.onRunningStable()
+                                                    setFor(run, SvcStatus.RUNNING, event.message)
+                                                }
+                                                is TunnelLogEvent.AuthError -> {
+                                                    if (!isCurrent(run)) break
+                                                    fatalAuthReason = event.message
+                                                    setFor(run, SvcStatus.ERROR, event.message)
+                                                }
+                                                is TunnelLogEvent.TransientError -> {
+                                                    if (!isCurrent(run)) break
+                                                    setFor(run, SvcStatus.ERROR, event.message)
+                                                }
+                                                null -> Unit
+                                            }
+                                        }
+                                    }
+                                }
+                                val code = p.waitFor()
+                                synchronized(runnerLock) {
+                                    if (run.process === p) run.process = null
+                                }
+                                if (!isCurrent(run)) break
+                                val ranForMs = System.currentTimeMillis() - startedAt
+                                if (isTunnel && retryPolicy != null) {
+                                    val decision = retryPolicy.nextDecision(ranForMs, fatalAuthReason)
+                                    if (!decision.shouldRetry) {
+                                        haltedWithFatalAuth = decision.fatalReason ?: "Invalid connector token"
+                                        settings.tunnelDesiredRunning = false
+                                        setFor(run, SvcStatus.ERROR, haltedWithFatalAuth)
+                                        appendFor(run, "Tunnel halted: $haltedWithFatalAuth")
+                                        logActivity("${def.label} halted: $haltedWithFatalAuth")
+                                        break
+                                    }
+                                    setFor(run, SvcStatus.ERROR, "reconnecting in ${decision.delayMs / 1000}s (exit $code)")
+                                    logActivity("${def.label} exited ($code), retrying in ${decision.delayMs / 1000}s")
+                                    val signal = CompletableDeferred<Unit>()
+                                    val armed = synchronized(runnerLock) {
+                                        if (isCurrent(run)) {
+                                            run.backoffSignal = signal
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    if (!armed) break
+                                    withTimeoutOrNull(decision.delayMs) { signal.await() }
+                                    synchronized(runnerLock) {
+                                        if (run.backoffSignal === signal) run.backoffSignal = null
+                                    }
+                                } else {
+                                    if (ranForMs > 15_000L) {
+                                        failures = 0
+                                        backoff = 1000L
+                                    }
+                                    failures++
+                                    setFor(run, SvcStatus.ERROR, "exited ($code)")
+                                    logActivity("${def.label} exited ($code)")
+                                    if (failures >= MAX_FAILURES) {
+                                        appendFor(run, "Gave up after $failures failed starts.")
+                                        break
+                                    }
+                                    delay(backoff)
+                                    backoff = (backoff * 2).coerceAtMost(30_000L)
+                                }
+                            } catch (e: Throwable) {
+                                val stray = synchronized(runnerLock) {
+                                    val p = run.process
+                                    run.process = null
+                                    run.backoffSignal = null
+                                    p
+                                }
+                                if (stray != null && !isCurrent(run)) {
+                                    Proc.killTree(stray)
+                                }
+                                if (e is CancellationException || !isCurrent(run)) break
+                                val ranForMs = System.currentTimeMillis() - startedAt
+                                if (isTunnel && retryPolicy != null) {
+                                    val decision = retryPolicy.nextDecision(ranForMs, fatalAuthReason)
+                                    if (!decision.shouldRetry) {
+                                        haltedWithFatalAuth = decision.fatalReason ?: (e.message ?: "Auth error")
+                                        settings.tunnelDesiredRunning = false
+                                        setFor(run, SvcStatus.ERROR, haltedWithFatalAuth)
+                                        appendFor(run, "Tunnel halted: $haltedWithFatalAuth")
+                                        logActivity("${def.label} halted: $haltedWithFatalAuth")
+                                        break
+                                    }
+                                    setFor(run, SvcStatus.ERROR, e.message ?: "failed to start")
+                                    logActivity("${def.label} failed: ${e.message}")
+                                    val signal = CompletableDeferred<Unit>()
+                                    val armed = synchronized(runnerLock) {
+                                        if (isCurrent(run)) {
+                                            run.backoffSignal = signal
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    if (!armed) break
+                                    withTimeoutOrNull(decision.delayMs) { signal.await() }
+                                    synchronized(runnerLock) {
+                                        if (run.backoffSignal === signal) run.backoffSignal = null
+                                    }
+                                } else {
+                                    failures++
+                                    setFor(run, SvcStatus.ERROR, e.message ?: "failed to start")
+                                    logActivity("${def.label} failed: ${e.message}")
+                                    if (failures >= MAX_FAILURES) break
+                                    delay(backoff)
+                                    backoff = (backoff * 2).coerceAtMost(30_000L)
+                                }
+                            }
+                        }
+                    } finally {
+                        val leftover = synchronized(runnerLock) {
+                            val p = run.process
+                            run.process = null
+                            run.backoffSignal = null
+                            if (activeRun === run && !run.cancelled) {
+                                activeRun = null
+                                if (isTunnel) {
+                                    _state.update { it.copy(tunnelRunning = false) }
+                                    if (haltedWithFatalAuth == null) {
+                                        setUnchecked(SvcStatus.STOPPED, null)
+                                    }
+                                } else {
+                                    setUnchecked(SvcStatus.STOPPED, null)
+                                }
+                            }
+                            p
+                        }
+                        if (leftover != null) {
+                            Proc.killTree(leftover)
+                        }
+                        if (isTunnel && haltedWithFatalAuth != null && !run.cancelled && !_state.value.running) {
+                            ServerService.stop(ctx)
+                        }
+                    }
+                }
+                next.job = job
+            }
+            job.start()
+        }
+
+        fun pid(): Int? {
+            val p = synchronized(runnerLock) {
+                activeRun?.takeIf { !it.cancelled }?.process
+            }
+            return p?.let { Proc.pidOf(it) }
+        }
 
         fun stop() {
-            stopping = true
-            runId++
-            val p = process
-            process = null
+            val p: Process?
+            val job: Job?
+            val signal: CompletableDeferred<Unit>?
+            synchronized(runnerLock) {
+                val run = activeRun
+                activeRun = null
+                runId++
+                if (run != null) {
+                    run.cancelled = true
+                    signal = run.backoffSignal
+                    run.backoffSignal = null
+                    p = run.process
+                    run.process = null
+                    job = run.job
+                    run.job = null
+                } else {
+                    signal = null
+                    p = null
+                    job = null
+                }
+                if (def.id == "tunnel") {
+                    _state.update { it.copy(tunnelRunning = false) }
+                }
+                setUnchecked(SvcStatus.STOPPED, null)
+            }
+            signal?.complete(Unit)
             job?.cancel()
-            job = null
             if (p != null) {
                 // proot's --kill-on-exit does not always reach tracees when the tracer is
                 // SIGKILLed, so take the whole tree down explicitly.
@@ -939,38 +1315,46 @@ class ServerController(private val ctx: Context) {
                 val killed = Proc.killTree(p)
                 logActivity("Stopped ${def.id} (pid=$pid, killed=$killed)")
             }
-            set(SvcStatus.STOPPED, null)
         }
 
-        private fun set(status: SvcStatus, message: String?) {
+        private fun isCurrent(run: RunHandle): Boolean =
+            !run.cancelled && activeRun === run
+
+        private fun setFor(run: RunHandle, status: SvcStatus, message: String?) {
+            synchronized(runnerLock) {
+                if (!isCurrent(run)) return
+                setUnchecked(status, message)
+            }
+        }
+
+        private fun setUnchecked(status: SvcStatus, message: String?) {
+            val snapshot = synchronized(logsLock) { logs.toList() }
             _state.update { state ->
                 state.copy(
                     services = state.services.map {
-                        if (it.id == def.id) it.copy(status = status, message = message, logs = logs.toList()) else it
+                        if (it.id == def.id) it.copy(status = status, message = message, logs = snapshot) else it
                     }
                 )
             }
         }
 
-        private fun append(line: String) {
+        private fun appendFor(run: RunHandle, line: String) {
             val clean = line.trimEnd()
             if (clean.isEmpty()) return
-            logs.addLast(clean.take(500))
-            while (logs.size > MAX_LOG_LINES) logs.removeFirst()
-            _state.update { state ->
-                state.copy(
-                    services = state.services.map {
-                        if (it.id == def.id) it.copy(logs = logs.toList()) else it
-                    }
-                )
+            val snapshot = synchronized(logsLock) {
+                logs.addLast(clean.take(500))
+                while (logs.size > MAX_LOG_LINES) logs.removeFirst()
+                logs.toList()
             }
-        }
-
-        private fun inspectTunnel(line: String) {
-            when {
-                line.contains("Registered tunnel connection") -> set(SvcStatus.RUNNING, "Connected")
-                line.contains("Connection terminated") || line.contains("failed to") ->
-                    set(SvcStatus.ERROR, line.take(160))
+            synchronized(runnerLock) {
+                if (!isCurrent(run)) return
+                _state.update { state ->
+                    state.copy(
+                        services = state.services.map {
+                            if (it.id == def.id) it.copy(logs = snapshot) else it
+                        }
+                    )
+                }
             }
         }
     }

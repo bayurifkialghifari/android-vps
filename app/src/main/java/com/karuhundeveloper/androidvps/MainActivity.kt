@@ -35,10 +35,29 @@ class MainActivity : ComponentActivity() {
     /** Test hooks used from adb; a normal launch carries no extras. */
     private fun handleIntent(intent: Intent?, controller: ServerController) {
         if (intent == null) return
-        if (intent.getBooleanExtra("autoInstall", false)) controller.installRootfs()
-        if (intent.getBooleanExtra("autoStack", false)) {
+        val autoInstall = intent.getBooleanExtra("autoInstall", false)
+        val autoStack = intent.getBooleanExtra("autoStack", false)
+        val autoStart = intent.getBooleanExtra("autoStart", false)
+        if (autoInstall) controller.installRootfs()
+        if (autoStack) {
             controller.installStack(intent.getBooleanExtra("maria", false))
         }
-        if (intent.getBooleanExtra("autoStart", false)) controller.startAll()
+        if (autoStart) {
+            controller.startAll()
+            return
+        }
+        if (!autoInstall && !autoStack) {
+            val state = controller.state.value
+            val settings = controller.settings
+            val needsServerRestore =
+                !state.running && settings.serverDesiredRunning && controller.rootfs.installed
+            val needsTunnelRestore =
+                !state.tunnelRunning &&
+                    controller.token().isNotBlank() &&
+                    (settings.tunnelDesiredRunning || settings.tunnelAutoStart)
+            if (needsServerRestore || needsTunnelRestore) {
+                controller.restoreIfDesired()
+            }
+        }
     }
 }
