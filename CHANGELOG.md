@@ -4,6 +4,44 @@ All notable changes to AndroidVPS are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.2] - 2026-12-30
+
+### Fixed
+
+- **Cloudflare Tunnel DNS and background supervision.** `libcloudflared.so` previously ran
+  outside `proot` without `/etc/resolv.conf`, causing immediate DNS failures on Android
+  (`lookup region1.v2.argotunnel.com. on [::1]:53: read: connection refused`), and the
+  supervisor gave up after six failed starts. The connector now launches through `proot`
+  with a host-managed `resolv.conf` synced from Android's active `LinkProperties` DNS
+  servers (`1.1.1.1` / `8.8.8.8` fallback) and retries transient errors indefinitely with
+  capped exponential backoff (`1s → 60s`), resetting after 15 seconds of stable uptime.
+- **Standalone tunnel control.** Tapping **Start tunnel** no longer starts the entire
+  Debian server; the tunnel can run standalone without a Debian rootfs or open terminal.
+- **Token handling.** The connector token is passed via the `TUNNEL_TOKEN` environment
+  variable instead of `--token` on the command line, keeping it out of `/proc/<pid>/cmdline`.
+- **Stray process cleanup on exception.** `Runner.start()` now terminates any captured
+  process handle even when a non-cancellation exception occurs on the active run.
+
+### Added
+
+- **Background persistence and boot recovery.** `ServerService` now uses `START_STICKY`,
+  a low-latency Wi-Fi lock (Android 10+), a `ConnectivityManager.NetworkCallback` to
+  refresh DNS and wake a backed-off tunnel on network changes, and `onTaskRemoved`
+  restoration. `BootReceiver` handles `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` when
+  **Start on device boot** is enabled.
+- **Tunnel background & protocol controls.** The Tunnel screen adds **Auto-start tunnel**,
+  **Start on device boot**, and a **Protocol** selector (**Auto**, **QUIC**, **HTTP/2**),
+  and keeps the connector token field synced when updated via the Cloudflare API.
+- **Unit tests in CI.** Added JUnit 4 tests (`TunnelSupervisorTest`) covering protocol
+  normalization, secret-free args, `resolv.conf` formatting, log classification, and retry
+  backoff; GitHub Actions CI now runs `testDebugUnitTest` alongside `assembleDebug`.
+
+### Changed
+
+- App version is now 0.8.2 (versionCode 13).
+- Updated tunnel, Android permissions, feature matrix, troubleshooting, PRD, and roadmap
+  documentation.
+
 ## [0.8.1] - 2026-12-15
 
 ### Fixed

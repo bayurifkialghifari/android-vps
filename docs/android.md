@@ -55,9 +55,14 @@ Use the tunnel or a reverse proxy for public HTTP/HTTPS.
 
 Android aggressively reclaims background processes. AndroidVPS uses:
 
-- a foreground service with a persistent notification;
+- a `START_STICKY` foreground service with a persistent notification and `onTaskRemoved`
+  restoration;
 - a partial wake lock;
-- a Wi-Fi lock while the server is running;
+- a low-latency Wi-Fi lock (Android 10+) while the server or tunnel is running;
+- a `ConnectivityManager.NetworkCallback` that refreshes DNS and wakes the tunnel on
+  network transitions;
+- a `BootReceiver` for `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` when boot auto-start is
+  enabled;
 - a battery-optimisation exemption request.
 
 The user must still disable vendor-specific battery savers (Xiaomi, Samsung, Oppo, Vivo)
@@ -107,6 +112,7 @@ runs. The rest of the project stays visible on shared storage.
 | `WAKE_LOCK` | Keep CPU/Wi-Fi awake |
 | `CHANGE_WIFI_STATE` | Wi-Fi lock |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Battery exemption prompt |
+| `RECEIVE_BOOT_COMPLETED` | Restore desired server/tunnel state after reboot |
 | `MANAGE_EXTERNAL_STORAGE` | Optional shared project folder (`AndroidVPS/projects`) |
 
 Location, camera, contacts, and general storage permissions are not requested. All files

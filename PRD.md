@@ -10,7 +10,7 @@ without root, Termux, aaPanel, systemd, or Docker.
 - **Package:** `com.karuhundeveloper.androidvps`
 - **Minimum Android:** 10 (API 29), arm64 only
 - **License:** GPL-3.0
-- **Status:** v0.1.0, early access
+- **Status:** v0.8.2, signed releases
 
 ## Problem
 
@@ -67,7 +67,8 @@ target: install once, start services, add projects, and publish them.
 ### F3 — Process supervision
 
 - Start and stop the whole server, or individual services.
-- Restart a crashed service with exponential backoff and a failure cap.
+- Restart a crashed service with exponential backoff and a failure cap (with indefinite
+  capped backoff for the Cloudflare Tunnel connector).
 - Kill the entire process tree, not just the proot tracer.
 - Clean up orphaned processes from a previous force-stop at app launch.
 - Keep a foreground service and wake locks while the server is running.
@@ -115,8 +116,11 @@ target: install once, start services, add projects, and publish them.
 
 ### F8 — Tunnel
 
-- Token mode: paste a Cloudflare Tunnel token, run `cloudflared`, and surface connection
-  state and logs.
+- Token mode: paste a Cloudflare Tunnel token, run `cloudflared` standalone or alongside
+  the server through `proot` with a host-managed `/etc/resolv.conf`, pass the token via
+  `TUNNEL_TOKEN`, support Auto/QUIC/HTTP/2 protocol selection, auto-start, boot recovery,
+  and persistent reconnection with indefinite capped backoff (halting only on explicit
+  invalid-token errors).
 - Route management: connect a scoped Cloudflare API token, select the tunnel, and edit
   hostname → local port routes. Applying writes the tunnel ingress and syncs DNS CNAMEs.
 - Route validation rejects malformed hostnames and database/admin ports.
@@ -154,8 +158,9 @@ target: install once, start services, add projects, and publish them.
 - **Install size:** APK under 80 MB; rootfs about 300 MB on disk.
 - **Battery:** server mode holds a partial wake lock and a Wi-Fi lock; idle monitoring
   samples once per second.
-- **Reliability:** a service that exits is restarted at most six times before the
-  supervisor gives up and shows the error.
+- **Reliability:** regular services restart up to six times before the supervisor gives
+  up and shows the error; the Cloudflare Tunnel connector retries transient disconnects
+  indefinitely with capped exponential backoff (`1s → 60s`).
 - **Privacy:** no analytics, no telemetry, no account. Tokens live in
   EncryptedSharedPreferences.
 - **Security:** database ports bind to loopback; the app does not request root; tokens are
@@ -182,6 +187,7 @@ target: install once, start services, add projects, and publish them.
 | 5 | Scheduled jobs with cron, per-job logs | Done |
 | 6 | PostgreSQL supervision, accessibility pass | Done |
 | 7 | Signed releases with a dedicated keystore | Done |
+| 8 | Shared-storage projects, ANSI terminal, MCP server, persistent tunnel supervision | Done |
 
 ## Open questions
 

@@ -119,6 +119,22 @@
 - Removing a project clears its internal dependency folder, and backups skip `.venv` and
   `venv` in addition to `node_modules`.
 
+## v0.8.2 — persistent Cloudflare Tunnel
+
+- `libcloudflared.so` runs through `proot --kill-on-exit -b <resolv.conf>:/etc/resolv.conf`
+  using Android's active `LinkProperties` DNS servers (`1.1.1.1` / `8.8.8.8` fallback) so
+  the connector works standalone without a Debian rootfs or terminal.
+- Connector tokens pass via the `TUNNEL_TOKEN` environment variable instead of `--token`
+  CLI arguments.
+- `TunnelSupervisor` and `TunnelRetryPolicy` add indefinite capped exponential backoff
+  (`1s → 60s`), reset after 15 seconds of stable uptime, and halt only on explicit
+  invalid-token errors.
+- `ServerService` gains `START_STICKY`, low-latency Wi-Fi lock, `NetworkCallback` DNS
+  refresh/wakeup, and `onTaskRemoved` restore; `BootReceiver` restores desired state on
+  `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`.
+- Tunnel screen adds **Auto-start tunnel**, **Start on device boot**, and **Protocol**
+  (**Auto** / **QUIC** / **HTTP/2**) controls; `ci.yml` now runs `testDebugUnitTest`.
+
 ## Next — v0.9.0 ideas
 
 - Low-memory device testing and tuning (one database at a time, smaller defaults).

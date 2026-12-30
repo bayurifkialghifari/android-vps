@@ -75,10 +75,14 @@ If the server answers with `Permission denied (publickey)`:
 
 ## Cloudflare Tunnel is not connecting
 
-- Re-copy the token; a rotated token is rejected.
-- Check that the connector process is running and the log shows a registration line.
+- Re-copy the token; explicit invalid-token errors halt retries until a new token is saved.
+- Tap **Start tunnel** on the **Tunnel** screen (the connector runs standalone without
+  starting Debian).
+- Check that the connector log shows `Registered tunnel connection` (DNS comes from a
+  host-managed `resolv.conf` bind-mounted into `/etc/resolv.conf`).
 - In the dashboard, the public hostname must point to `http://localhost:<port>`.
-- Mobile networks sometimes block QUIC; cloudflared falls back to HTTP2.
+- Restricted Wi-Fi or mobile networks sometimes block UDP/QUIC; switch **Protocol** to
+  **HTTP/2** under **Tunnel → Background & protocol**.
 - A 502 from Cloudflare means the local service is down or on the wrong port.
 
 ## The terminal has no prompt

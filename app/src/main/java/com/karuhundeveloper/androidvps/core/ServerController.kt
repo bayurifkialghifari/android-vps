@@ -1201,7 +1201,7 @@ class ServerController(private val ctx: Context) {
                                     run.backoffSignal = null
                                     p
                                 }
-                                if (stray != null && !isCurrent(run)) {
+                                if (stray != null) {
                                     Proc.killTree(stray)
                                 }
                                 if (e is CancellationException || !isCurrent(run)) break

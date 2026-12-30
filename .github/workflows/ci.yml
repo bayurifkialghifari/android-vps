@@ -52,8 +52,8 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Build debug
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Test and build debug
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

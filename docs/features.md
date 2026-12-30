@@ -38,7 +38,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Supervisor | Working | For queue workers and long-lived commands |
 | SSH server | Working | Configurable port, key auth default |
 | SSH password auth | Working | Opt-in, set the password with `passwd` |
-| Cloudflare Tunnel token mode | Working | Connector token runs the tunnel |
+| Cloudflare Tunnel token mode | Working | Standalone or with server; `proot` DNS bind + `TUNNEL_TOKEN` env |
 | Route management from the app | Working | API token, ingress + DNS |
 
 ## Projects
@@ -63,8 +63,9 @@ Status legend: **Working** · **Beta** · **Planned**
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Token mode | Working | `cloudflared tunnel run --token` |
-| Connection state parsing | Working | Registered / terminated / failed |
+| Token mode | Working | `cloudflared` via `proot` DNS bind, `TUNNEL_TOKEN` env, persistent backoff |
+| Background & protocol controls | Working | Auto-start, boot restore, Auto / QUIC / HTTP/2 selector |
+| Connection state parsing | Working | Connected / invalid-token halt / transient errors |
 | Route management | Working | API token; ingress and DNS from the app |
 | Connector switch | Working | Fetches the selected tunnel's token via API |
 | Live tunnel status | Working | Re-reads the tunnel list every 15 s on the Tunnel screen |
@@ -99,7 +100,7 @@ Status legend: **Working** · **Beta** · **Planned**
 | Feature | Status | Notes |
 | --- | --- | --- |
 | English documentation | Working | `docs/` and top-level design docs |
-| GitHub Actions CI | Working | Debug APK on push/PR |
+| GitHub Actions CI | Working | Unit tests + debug APK on push/PR |
 | Tag releases | Working | Signed APK with the dedicated release key |
 | In-app update check | Working | GitHub Releases API, APK download and installer |
 | Changelog viewer | Working | Fetched from GitHub, bundled fallback |
